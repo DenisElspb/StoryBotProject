@@ -16,63 +16,65 @@ parts/
 sdist/
 var/
 wheels/
+share/python-wheels/
 *.egg-info/
 .installed.cfg
 *.egg
 MANIFEST
 
-# PyInstaller
-*.manifest
-*.spec
-
-# Unit test / coverage reports
-htmlcov/
-.tox/
-.coverage
-.coverage.*
-.cache
-nosetests.xml
-coverage.xml
-*.cover
-.hypothesis/
-.pytest_cache/
-
-# Virtual environments
-.env
-.venv
-env/
+# Виртуальные окружения
 venv/
+env/
 ENV/
-env.bak/
-venv.bak/
+.venv/
+.env/
 
-# IDEs
+# Конфигурационные файлы с секретами
+.env
+*.env
+!env.example
+
+# База данных
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Логи
+logs/
+*.log
+
+# IDE и редакторы
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
-
-# OS
 .DS_Store
-.DS_Store?
-._*
-.Spotlight-V100
-.Trashes
-ehthumbs.db
 Thumbs.db
 
-# Project specific
-config/bot_token.txt
-config/api_keys.env
-data/database.db
-data/backups/
-logs/
-*.log
+# Pytest
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
 
-# Temporary files
-tmp/
-temp/
+# MyPy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# Временные файлы
 *.tmp
+*.temp
 *.bak
+*.backup
 
+# Специфичные для проекта
+prompts/cache/
+exports/
+backups/
