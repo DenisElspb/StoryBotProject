@@ -1,4 +1,5 @@
 """Seed-скрипт для наполнения БД тестовыми данными (разработка)."""
+
 from __future__ import annotations
 
 import os

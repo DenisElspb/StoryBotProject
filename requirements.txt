@@ -12,6 +12,7 @@ pytest-asyncio>=0.21.0
 black>=23.0.0
 flake8>=6.0.0
 mypy>=1.0.0
+types-PyYAML>=6.0.0
 
 # Дополнительные зависимости
 alembic>=1.0.0

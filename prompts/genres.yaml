@@ -1,0 +1,36 @@
+default_scene_length: medium
+defaults:
+  tone: neutral
+  setting: generic
+  goal: continue_story
+  scene_length:
+    short: 150-250
+    medium: 300-500
+    long: 600-900
+
+genres:
+  fantasy:
+    tone: epic
+    setting: medieval_fantasy
+    goal: heroic_quest
+    scene_length: medium
+  sci_fi:
+    tone: adventurous
+    setting: space_opera
+    goal: exploration
+    scene_length: medium
+  mystery:
+    tone: tense
+    setting: modern_city
+    goal: unravel_secret
+    scene_length: short
+  romance:
+    tone: heartfelt
+    setting: contemporary
+    goal: relationship_progress
+    scene_length: medium
+  horror:
+    tone: dark
+    setting: gothic
+    goal: survival
+    scene_length: short
