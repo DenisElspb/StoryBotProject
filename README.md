@@ -67,7 +67,7 @@ StoryBotProject/
 
 ```bash
 # Клонирование репозитория
-git clone https://github.com/ваш-username/StoryBotProject.git
+git clone https://github.com/DenisElspb/StoryBotProject.git
 cd StoryBotProject
 
 # Создание виртуального окружения
@@ -110,4 +110,3 @@ MIT License - см. файл [LICENSE](LICENSE)
 ---
 
 ⚡ **Powered by AI and Human Creativity** ⚡
-

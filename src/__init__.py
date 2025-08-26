@@ -1,1 +1,1 @@
-# StoryBot Project - основной пакет
+"""StoryBot Project - основной пакет."""
