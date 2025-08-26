@@ -37,4 +37,4 @@ class Step(TimestampMixin, Base):
     )
 
     story: Mapped["Story"] = relationship(back_populates="steps")
-    author_user: Mapped["User" | None] = relationship(back_populates="steps")
+    author_user: Mapped[Optional["User"]] = relationship(back_populates="steps")

@@ -35,7 +35,7 @@ class Story(TimestampMixin, Base):
     # Прогресс истории (количество завершённых раундов)
     rounds_completed: Mapped[int] = mapped_column(Integer, default=0)
 
-    group: Mapped["Group" | None] = relationship(back_populates="stories")
+    group: Mapped[Optional["Group"]] = relationship(back_populates="stories")
     steps: Mapped[List["Step"]] = relationship(
         back_populates="story", cascade="all, delete-orphan"
     )
