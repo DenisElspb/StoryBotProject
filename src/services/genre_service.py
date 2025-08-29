@@ -109,6 +109,44 @@ class GenreManager:
         raw = self._read_yaml(self._yaml_path)
         self._apply_config(raw)
 
+    # ---------------------- Утилиты длины сцены ----------------------
+    def scene_length_ranges(self) -> Dict[str, Dict[str, int]]:
+        """Возвращает словарь диапазонов слов для short/medium/long.
+
+        Пример результата:
+            {
+                "short": {"min": 150, "max": 250},
+                "medium": {"min": 300, "max": 500},
+                "long": {"min": 600, "max": 900},
+            }
+        """
+
+        raw_sl = self._defaults.get("scene_length", {})
+        result: Dict[str, Dict[str, int]] = {}
+        if isinstance(raw_sl, dict):
+            for key, value in raw_sl.items():
+                if not isinstance(key, str):
+                    continue
+                try:
+                    min_v, max_v = self._parse_range_to_ints(str(value))
+                    result[key] = {"min": min_v, "max": max_v}
+                except ValueError:
+                    continue
+        return result
+
+    def scene_length_word_range(self, length_key: str) -> Dict[str, int]:
+        """Возвращает диапазон слов для указанной длины сцены.
+
+        Если ключ неизвестен, используется значение по умолчанию.
+        """
+
+        ranges = self.scene_length_ranges()
+        if length_key not in ranges:
+            length_key = self._default_scene_length
+        return ranges.get(
+            length_key, ranges.get(self._default_scene_length, {"min": 300, "max": 500})
+        )
+
     # ------------------------- Внутренняя логика -------------------------
     def _resolve_default_yaml_path(self) -> Path:
         # `.../src/services/genre_service.py` -> корень проекта
@@ -191,3 +229,18 @@ class GenreManager:
             )
 
         return genres
+
+    # ------------------------- Вспомогательные -------------------------
+    @staticmethod
+    def _parse_range_to_ints(raw: str) -> tuple[int, int]:
+        """Парсит строку вида "150-250" в пару целых (min, max)."""
+
+        s = raw.strip().replace("\u2013", "-").replace("\u2014", "-")
+        parts = [p for p in s.split("-") if p.strip()]
+        if len(parts) != 2:
+            raise ValueError(f"Некорректный диапазон: {raw}")
+        min_v = int(parts[0].strip())
+        max_v = int(parts[1].strip())
+        if min_v > max_v:
+            min_v, max_v = max_v, min_v
+        return min_v, max_v

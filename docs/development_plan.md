@@ -119,10 +119,10 @@
 Примечание: Реализовано в `prompts/genres.yaml`, `src/services/genre_service.py`. Краткая инструкция: `docs/genres_usage.md`.
 
 ### 3.2 Система промптов
-- [ ] Создать шаблоны промптов для каждого жанра в `prompts/templates/`
-- [ ] Реализовать `PromptBuilder` в `src/services/prompt_service.py`
-- [ ] Добавить поддержку прогресса истории вместо актов
-- [ ] Интегрировать систему канона в промпты
+- [x] Создать шаблоны промптов для каждого жанра в `prompts/templates/`
+- [x] Реализовать `PromptBuilder` в `src/services/prompt_service.py`
+- [x] Добавить поддержку прогресса истории вместо актов
+- [x] Интегрировать систему канона в промпты
 
 ### 3.3 Интеграция с ИИ
 - [ ] Создать абстрактный класс `AIProvider` в `src/services/ai/base.py`
