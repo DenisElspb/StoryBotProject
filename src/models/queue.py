@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import ForeignKey, Integer
+from sqlalchemy import ForeignKey, Integer, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.db.base import Base, TimestampMixin
@@ -15,6 +15,20 @@ if TYPE_CHECKING:
 
 class QueueEntry(TimestampMixin, Base):
     __tablename__ = "queue_entries"
+    __table_args__ = (
+        # Один пользователь не может находиться более чем в одной очереди
+        # одновременно (MVP)
+        UniqueConstraint(
+            "user_id",
+            name="uq_queue_entries_user_single_story",
+        ),
+        # Защита от дубликатов участия в одной и той же истории
+        UniqueConstraint(
+            "story_id",
+            "user_id",
+            name="uq_queue_entries_story_user",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     story_id: Mapped[int] = mapped_column(ForeignKey("stories.id"), index=True)
