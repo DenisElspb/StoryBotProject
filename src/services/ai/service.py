@@ -1,0 +1,101 @@
+"""
+Фасад AIService: собирает промпты и вызывает провайдера ИИ.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Optional
+
+from src.config import Config
+from src.services.prompt_service import PromptBuilder, ProgressState
+
+from .base import AIProvider
+from .content_filter import ContentFilter, ContentPolicyError
+
+
+class AIService:
+    """Сервис работы с ИИ: генерация сцены и обновления канона."""
+
+    def __init__(
+        self,
+        *,
+        config: Config,
+        provider: AIProvider,
+        prompt_builder: Optional[PromptBuilder] = None,
+        logger: Optional[logging.Logger] = None,
+    ) -> None:
+        self._config = config
+        self._provider = provider
+        self._prompt_builder = prompt_builder or PromptBuilder()
+        self._logger = logger or logging.getLogger(__name__)
+        self._filter = ContentFilter()
+
+        # Генерация: единые параметры MVP
+        self._temperature: float = 0.7
+        self._max_tokens: int = 1000
+        self._top_p: float = 1.0
+
+    # ------------------------- Публичные методы -------------------------
+    def generate_scene_text(
+        self,
+        *,
+        genre_name: str,
+        idea_text: str,
+        canon_text: str,
+        progress_stage: str,
+    ) -> str:
+        # Предварительная модерация идеи
+        result = self._filter.check_text(idea_text)
+        if not result.allowed:
+            raise ContentPolicyError(
+                f"Идея отклонена контент‑фильтром: {result.reason}"
+            )
+
+        messages = self._prompt_builder.render_scene_messages(
+            genre_name=genre_name,
+            idea_text=idea_text,
+            canon_text=canon_text,
+            progress=ProgressState(stage=progress_stage),
+        )
+
+        text = self._provider.generate_scene(
+            messages=messages,
+            temperature=self._temperature,
+            max_tokens=self._max_tokens,
+            top_p=self._top_p,
+        )
+
+        # Пост‑модерация ответа ИИ
+        post = self._filter.check_text(text)
+        if not post.allowed:
+            raise ContentPolicyError(
+                f"Ответ ИИ отклонён контент‑фильтром: {post.reason}"
+            )
+
+        return text
+
+    def update_canon_text(self, *, prior_canon: str, public_scene_text: str) -> str:
+        # Предварительная модерация публичного текста сцены
+        result = self._filter.check_text(public_scene_text)
+        if not result.allowed:
+            raise ContentPolicyError(
+                f"Публичный текст отклонён контент‑фильтром: {result.reason}"
+            )
+
+        messages = self._prompt_builder.render_canon_update_messages(
+            prior_canon=prior_canon, public_scene_text=public_scene_text
+        )
+        text = self._provider.update_canon(
+            messages=messages,
+            temperature=self._temperature,
+            max_tokens=self._max_tokens,
+            top_p=self._top_p,
+        )
+
+        post = self._filter.check_text(text)
+        if not post.allowed:
+            raise ContentPolicyError(
+                f"Ответ ИИ отклонён контент‑фильтром: {post.reason}"
+            )
+        return text

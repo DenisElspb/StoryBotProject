@@ -59,6 +59,6 @@ def setup_logging(config: Config) -> None:
     file_handler.setFormatter(formatter)
     logger.addHandler(file_handler)
 
-    logging.getLogger(__name__).debug(
+    logging.getLogger(__name__).info(
         "Logging initialized. level=%s, log_file=%s", level_name, log_file
     )

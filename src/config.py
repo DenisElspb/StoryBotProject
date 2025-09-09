@@ -24,7 +24,10 @@ class Config:
 
         # OpenAI
         self.openai_api_key: str = self._get_required_env("OPENAI_API_KEY")
-        self.openai_model: str = os.getenv("OPENAI_MODEL", "gpt-4")
+        # Модель берём из окружения; дефолт для тестов через Polza.ai
+        self.openai_model: str = os.getenv("OPENAI_MODEL", "openai/gpt-4.1-nano")
+        # Поддержка совместимых шлюзов (например, Polza.ai)
+        self.openai_base_url: Optional[str] = os.getenv("OPENAI_BASE_URL")
 
         # База данных
         self.database_url: str = os.getenv("DATABASE_URL", "sqlite:///data/storybot.db")
