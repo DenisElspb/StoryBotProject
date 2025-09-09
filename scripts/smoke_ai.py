@@ -42,15 +42,13 @@ def main() -> None:
         canon_text=prior_canon,
         progress_stage="развитие",
     )
-    print("\n===== SCENE =====\n")
-    print(scene_text)
+    logging.info("===== SCENE =====\n%s", scene_text)
 
     logger.info("Smoke: update canon")
     canon_text = ai.update_canon_text(
         prior_canon=prior_canon, public_scene_text=scene_text
     )
-    print("\n===== CANON =====\n")
-    print(canon_text)
+    logging.info("===== CANON =====\n%s", canon_text)
 
 
 if __name__ == "__main__":
