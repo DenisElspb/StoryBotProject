@@ -2,11 +2,15 @@
 
 Ограничения MVP:
 - Один пользователь не может состоять более чем в одной активной истории одновременно.
+- Учёт пропусков ведётся в оперативной памяти процесса (эпhemeral). Для
+  production потребуется персистентное хранилище.
 """
 
 from __future__ import annotations
+from datetime import datetime, timedelta
+from typing import Dict, List, Optional, Tuple, cast
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -20,6 +24,28 @@ class QueueConstraintError(Exception):
 class QueueService:
     def __init__(self, session: Session) -> None:
         self._session = session
+        # Ключ: (story_id, user_id) → количество подряд пропущенных ходов
+        self._consecutive_skips: Dict[Tuple[int, int], int] = {}
+
+    # --------------------------- Чтение ----------------------------
+    def list_story_queue(self, story_id: int) -> List[QueueEntry]:
+        """Список участников очереди истории по возрастанию позиции."""
+        stmt = (
+            select(QueueEntry)
+            .where(QueueEntry.story_id == story_id)
+            .order_by(QueueEntry.position.asc(), QueueEntry.created_at.asc())
+        )
+        return list(self._session.scalars(stmt).all())
+
+    def get_current_player(self, story_id: int) -> Optional[QueueEntry]:
+        """Текущий игрок (минимальная позиция) или None, если очередь пуста."""
+        stmt = (
+            select(QueueEntry)
+            .where(QueueEntry.story_id == story_id)
+            .order_by(QueueEntry.position.asc(), QueueEntry.created_at.asc())
+            .limit(1)
+        )
+        return cast(Optional[QueueEntry], self._session.scalars(stmt).first())
 
     def user_has_any_active_membership(self, user_id: int) -> bool:
         """Проверить, состоит ли пользователь в какой-либо очереди (активной истории).
@@ -29,14 +55,13 @@ class QueueService:
         stmt = select(QueueEntry.id).where(QueueEntry.user_id == user_id).limit(1)
         return self._session.execute(stmt).scalar_one_or_none() is not None
 
-    def add_user_to_story_queue(
-        self, story_id: int, user_id: int, position: int
-    ) -> QueueEntry:
-        """Добавить пользователя в очередь истории с ограничениями MVP.
+    # --------------------------- Добавление ------------------------
+    def add_user_to_story_queue(self, story_id: int, user_id: int) -> QueueEntry:
+        """Добавить пользователя в конец очереди истории с ограничениями MVP.
 
-        - Если пользователь уже состоит в любой очереди, бросить QueueConstraintError.
-        - Иначе создать запись. На уровне БД действует уникальный индекс,
-          который дополнительно защитит от гонок и нарушения правил.
+        - Если пользователь уже состоит в любой очереди, бросаем QueueConstraintError.
+        - Позиция назначается как (max(position) + 1) в пределах истории.
+        - На уровне БД действуют уникальные ограничения для дополнительной защиты.
         """
         if self.user_has_any_active_membership(user_id=user_id):
             msg = (
@@ -45,7 +70,8 @@ class QueueService:
             )
             raise QueueConstraintError(msg)
 
-        entry = QueueEntry(story_id=story_id, user_id=user_id, position=position)
+        next_pos = self._next_position(story_id)
+        entry = QueueEntry(story_id=story_id, user_id=user_id, position=next_pos)
         self._session.add(entry)
         try:
             self._session.flush()
@@ -58,3 +84,122 @@ class QueueService:
             raise QueueConstraintError(err) from exc
 
         return entry
+
+    # --------------------------- Удаление --------------------------
+    def remove_user_from_story_queue(self, story_id: int, user_id: int) -> bool:
+        """Удалить пользователя из очереди истории. Возвращает True, если удалён.
+
+        После удаления выполняется перекомпоновка позиций (1..N без дырок).
+        """
+        stmt = select(QueueEntry).where(
+            (QueueEntry.story_id == story_id) & (QueueEntry.user_id == user_id)
+        )
+        entry = self._session.scalars(stmt).first()
+        if entry is None:
+            return False
+
+        removed_position = entry.position
+        self._session.delete(entry)
+        self._session.flush()
+
+        # Сдвигаем позиции выше удалённой на -1
+        self._compact_positions_after_removal(
+            story_id=story_id, removed_position=removed_position
+        )
+
+        # Сбрасываем счётчик пропусков для пользователя
+        self._consecutive_skips.pop((story_id, user_id), None)
+        return True
+
+    # --------------------------- Ротация ---------------------------
+    def move_first_to_end(self, story_id: int) -> Optional[QueueEntry]:
+        """Переместить первого участника в конец очереди с нормализацией позиций.
+
+        Если очередь пуста — возвращает None.
+        """
+        entries = self.list_story_queue(story_id)
+        if not entries:
+            return None
+
+        first = entries.pop(0)
+        entries.append(first)
+        # Переназначаем позиции 1..N
+        for index, entry in enumerate(entries, start=1):
+            if entry.position != index:
+                entry.position = index
+        self._session.flush()
+        return first
+
+    # -------------------------- Таймауты ---------------------------
+    def is_turn_timed_out(
+        self, *, turn_started_at: datetime, timeout_hours: int
+    ) -> bool:
+        """Проверка таймаута хода по константе MVP (часы)."""
+        return datetime.now(tz=turn_started_at.tzinfo) >= turn_started_at + timedelta(
+            hours=timeout_hours
+        )
+
+    def rotate_on_timeout(
+        self,
+        *,
+        story_id: int,
+        current_user_id: int,
+        turn_started_at: datetime,
+        timeout_hours: int,
+    ) -> Optional[QueueEntry]:
+        """Если ход протух по таймауту — фиксируем пропуск и крутим очередь.
+
+        Возвращает запись участника, перемещённого в конец, либо None,
+        если таймаут не наступил или очередь пуста.
+        """
+        if not self.is_turn_timed_out(
+            turn_started_at=turn_started_at, timeout_hours=timeout_hours
+        ):
+            return None
+
+        count = self.register_skip(story_id=story_id, user_id=current_user_id)
+        # На третьем пропуске пользователь уже удалён — дополнительная ротация не нужна
+        if count >= 3:
+            return None
+        return self.move_first_to_end(story_id)
+
+    # --------------------- Учёт пропусков (MVP) --------------------
+    def register_skip(self, story_id: int, user_id: int) -> int:
+        """Зарегистрировать пропуск хода пользователем. Возвращает текущее значение.
+
+        В MVP счётчик хранится в памяти процесса. При достижении 3 пропусков подряд
+        пользователь удаляется из очереди автоматически.
+        """
+        key = (story_id, user_id)
+        new_value = self._consecutive_skips.get(key, 0) + 1
+        self._consecutive_skips[key] = new_value
+
+        if new_value >= 3:
+            # автоисключение
+            self.remove_user_from_story_queue(story_id=story_id, user_id=user_id)
+            self._consecutive_skips.pop(key, None)
+        return new_value
+
+    def reset_skip_counter(self, story_id: int, user_id: int) -> None:
+        """Сбросить счётчик пропусков (например, после успешного хода)."""
+        self._consecutive_skips.pop((story_id, user_id), None)
+
+    # --------------------------- Утилиты ---------------------------
+    def _next_position(self, story_id: int) -> int:
+        """Следующая позиция в очереди истории (max(position) + 1)."""
+        stmt = select(func.max(QueueEntry.position)).where(
+            QueueEntry.story_id == story_id
+        )
+        max_pos = self._session.execute(stmt).scalar_one_or_none()
+        return int(max_pos or 0) + 1
+
+    def _compact_positions_after_removal(
+        self, *, story_id: int, removed_position: int
+    ) -> None:
+        """Сдвиг позиций после удаления записи, чтобы не было дырок."""
+        entries = self.list_story_queue(story_id)
+        # Переназначаем позиции 1..N последовательно
+        for index, entry in enumerate(entries, start=1):
+            if entry.position != index:
+                entry.position = index
+        self._session.flush()
