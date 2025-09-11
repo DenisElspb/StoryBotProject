@@ -170,11 +170,11 @@
 ## 🤖 Этап 5: Telegram Bot handlers **[MVP - День 5]**
 
 ### 5.1 Базовые команды
-- [ ] `/start` - приветствие и описание функционала (`handlers/start.py`)
-- [ ] `/help` - инструкции по использованию (`handlers/help.py`)
-- [ ] `/queue` - показ текущей очереди (`handlers/queue.py`)
-- [ ] `/progress` - фаза истории (`handlers/progress.py`)
-- [ ] `/canon` - просмотр канона текущей истории (`handlers/canon.py`)
+- [x] `/start` - приветствие и описание функционала (`handlers/start.py`)
+- [x] `/help` - инструкции по использованию (`handlers/help.py`)
+- [x] `/queue` - показ текущей очереди (`handlers/queue.py`)
+- [x] `/progress` - фаза истории (`handlers/progress.py`)
+- [x] `/canon` - просмотр канона текущей истории (`handlers/canon.py`)
 
 ### 5.2 Управление историями
 - [ ] `/newstory` (только в групповом чате) - создание новой истории, инициатор становится админом (`handlers/newstory.py`)
