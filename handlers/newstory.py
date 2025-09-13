@@ -14,6 +14,22 @@ from aiogram.types import Message
 from sqlalchemy.orm import Session, sessionmaker
 
 from src.config import Config
+from src.models.group import Group
+from src.services.story_service import StoryService
+
+
+def _extract_title_from_text(full_text: str | None) -> str | None:
+    """Извлечь заголовок из текста команды `/newstory <title>`.
+
+    Возвращает None, если заголовка нет.
+    """
+    if not full_text:
+        return None
+    parts = full_text.strip().split(maxsplit=1)
+    if len(parts) < 2:
+        return None
+    title = parts[1].strip()
+    return title or None
 
 
 def get_router(session_factory: sessionmaker[Session], config: Config) -> Router:
@@ -21,7 +37,13 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
     @router.message(Command("newstory"))
     async def cmd_newstory(message: Message) -> None:  # noqa: D401
-        """Обработчик /newstory (MVP-заготовка)."""
+        """Обработчик /newstory: создаёт активную историю, привязанную к группе.
+
+        Ограничения MVP:
+        - Команда доступна только в групповых чатах
+        - Инициатор считается админом истории на уровне хендлеров (без БД)
+        - Заголовок можно передать как аргумент: `/newstory Заголовок`
+        """
 
         if (
             message.chat.type != ChatType.SUPERGROUP
@@ -30,9 +52,45 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             await message.answer("Команда для группового чата")
             return
 
-        # MVP: пока только сообщение-заглушка. Логику создания истории добавим в п.5.2
+        session = session_factory()
+        try:
+            # 1) Зафиксировать/создать запись группы
+            tg_group_id = int(message.chat.id)
+            tg_group_title = (message.chat.title or "Группа").strip()
+            group = (
+                session.query(Group).filter(Group.telegram_id == tg_group_id).first()
+            )
+            if group is None:
+                group = Group(telegram_id=tg_group_id, title=tg_group_title)
+                session.add(group)
+                session.flush()
+
+            # 2) Определить заголовок
+            user_title = _extract_title_from_text(message.text)
+            default_title = f"История группы «{tg_group_title}»"
+            title = user_title or default_title
+
+            # 3) Создать историю через доменный сервис
+            service = StoryService(session)
+            story = service.create_story(
+                title=title,
+                description=None,
+                group_id=group.id,
+            )
+
+            session.commit()
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
+
         await message.reply(
-            "Создание новой истории доступно только администратору группового чата."
+            (
+                f"✅ Создана новая история: <b>{story.title}</b> (id={story.id}).\n"
+                f"Инициатор команды считается админом истории (MVP).\n"
+                f"Доступные команды: /story."
+            )
         )
 
     return router

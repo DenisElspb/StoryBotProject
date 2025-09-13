@@ -15,6 +15,8 @@ from handlers.queue import get_router as queue_router
 from handlers.progress import get_router as progress_router
 from handlers.canon import get_router as canon_router
 from handlers.newstory import get_router as newstory_router
+from handlers.story import get_router as story_router
+from handlers.idea import get_router as idea_router
 
 
 class StoryBot:
@@ -43,6 +45,10 @@ class StoryBot:
         self.dp.include_router(progress_router(self.session_factory, self.config))
         self.dp.include_router(canon_router(self.session_factory, self.config))
         self.dp.include_router(newstory_router(self.session_factory, self.config))
+        # Управление историями (п.5.2)
+        self.dp.include_router(story_router(self.session_factory, self.config))
+        # Игровые команды (начало п.5.3)
+        self.dp.include_router(idea_router(self.session_factory, self.config))
 
     async def start(self) -> None:
         """Запуск бота"""
