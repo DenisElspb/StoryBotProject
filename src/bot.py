@@ -17,6 +17,17 @@ from handlers.canon import get_router as canon_router
 from handlers.newstory import get_router as newstory_router
 from handlers.story import get_router as story_router
 from handlers.idea import get_router as idea_router
+from handlers.leave import get_router as leave_router
+from handlers.mygames import get_router as mygames_router
+from handlers.skip import get_router as skip_router
+from handlers.message import get_router as message_router
+from handlers.join import get_router as join_router
+from aiogram.types import (
+    BotCommand,
+    BotCommandScopeDefault,
+    BotCommandScopeAllGroupChats,
+)
+from sqlalchemy import text
 
 
 class StoryBot:
@@ -45,16 +56,51 @@ class StoryBot:
         self.dp.include_router(progress_router(self.session_factory, self.config))
         self.dp.include_router(canon_router(self.session_factory, self.config))
         self.dp.include_router(newstory_router(self.session_factory, self.config))
+        self.dp.include_router(join_router(self.session_factory, self.config))
         # Управление историями (п.5.2)
         self.dp.include_router(story_router(self.session_factory, self.config))
         # Игровые команды (начало п.5.3)
         self.dp.include_router(idea_router(self.session_factory, self.config))
+        self.dp.include_router(leave_router(self.session_factory, self.config))
+        self.dp.include_router(mygames_router(self.session_factory, self.config))
+        self.dp.include_router(skip_router(self.session_factory, self.config))
+        self.dp.include_router(message_router(self.session_factory, self.config))
+
+    async def _register_bot_commands(self) -> None:
+        """Регистрируем команды для приватных и групповых чатов."""
+        private_cmds = [
+            BotCommand(command="start", description="Начать"),
+            BotCommand(command="help", description="Справка"),
+            BotCommand(command="mygames", description="Мои истории"),
+            BotCommand(command="queue", description="Очередь"),
+            BotCommand(command="progress", description="Прогресс"),
+            BotCommand(command="canon", description="Канон"),
+            BotCommand(command="story", description="Показать историю"),
+            BotCommand(command="idea", description="Отправить идею"),
+            BotCommand(command="leave", description="Выйти из истории"),
+        ]
+        group_cmds = [
+            BotCommand(command="help", description="Справка"),
+            BotCommand(command="newstory", description="Создать историю"),
+            BotCommand(command="join", description="Войти в историю"),
+            BotCommand(command="skip", description="Пропустить текущего (админ)"),
+        ]
+        await self.bot.set_my_commands(private_cmds, scope=BotCommandScopeDefault())
+        await self.bot.set_my_commands(group_cmds, scope=BotCommandScopeAllGroupChats())
 
     async def start(self) -> None:
         """Запуск бота"""
         self.logger.info("Бот запускается...")
 
         try:
+            # Health-check БД: проверим наличие ключевых таблиц
+            with self.session_factory() as s:
+                s.execute(text("SELECT 1 FROM groups LIMIT 1"))
+                s.execute(text("SELECT 1 FROM users LIMIT 1"))
+                s.execute(text("SELECT 1 FROM stories LIMIT 1"))
+                s.execute(text("SELECT 1 FROM queue_entries LIMIT 1"))
+                s.execute(text("SELECT 1 FROM steps LIMIT 1"))
+            await self._register_bot_commands()
             # Запуск polling
             await self.dp.start_polling(self.bot)
         except Exception as e:

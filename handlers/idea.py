@@ -17,6 +17,7 @@ from src.config import Config
 from src.models.queue import QueueEntry
 from src.models.story import Story
 from src.models.user import User
+from src.services.queue_service import QueueService
 
 
 def get_router(session_factory: sessionmaker[Session], config: Config) -> Router:
@@ -52,10 +53,21 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 await message.answer("У вас сейчас нет активной истории.")
                 return
 
-            # MVP: заглушка ввода идеи. Полная логика добавится позже.
-            await message.answer(
-                "Пришлите вашу идею текстом следующим сообщением. (MVP-заглушка)"
-            )
+            # Проверим, его ли сейчас ход (голова очереди)
+            q = QueueService(session)
+            head = q.get_current_player(story.id)
+            if head is None:
+                await message.answer(
+                    "Очередь пуста. Создайте историю и добавьте игроков."
+                )
+                return
+            if head.user_id != user.id:
+                await message.answer(
+                    "Сейчас не ваш ход. Дождитесь очереди или проверьте /queue."
+                )
+                return
+
+            await message.answer("Пришлите вашу идею текстом следующим сообщением.")
         finally:
             session.close()
 

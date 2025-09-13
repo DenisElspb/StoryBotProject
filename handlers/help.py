@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from aiogram import Router
+from aiogram.enums import ChatType
 from aiogram.filters import Command
 from aiogram.types import Message
 from sqlalchemy.orm import Session, sessionmaker
@@ -22,17 +23,32 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
     async def cmd_help(message: Message) -> None:  # noqa: D401
         """Обработчик /help."""
 
-        # Для будущей аналитики можно сохранять факт обращения к /help
+        if message.chat.type in (ChatType.GROUP, ChatType.SUPERGROUP):
+            text = (
+                "Справка (групповой чат):\n\n"
+                "Доступные команды:\n"
+                "- /newstory — создать историю (инициатор — админ истории)\n"
+                "- /join — войти в текущую историю (до лимита)\n"
+                "- /skip — пропустить текущего (для админов чата)\n"
+                "- /help — эта справка\n\n"
+                "Подсказка: история публикуется в группу; личные действия — в ЛС."
+            )
+            await message.answer(text)
+            return
+
+        # Личный чат
         text = (
-            "Справка по StoryBot:\n\n"
-            "Личные чаты:\n"
-            "- /idea — предложить идею для следующей сцены (MVP)\n"
-            "- /queue — посмотреть очередь игроков\n"
-            "- /progress — прогресс истории\n"
-            "- /canon — краткое резюме опубликованной части\n\n"
-            "Групповой чат:\n"
-            "- /newstory — создать историю (только в группе, только админ истории)\n"
-            "- /skip — админский пропуск текущего хода\n"
+            "Справка (личный чат):\n\n"
+            "Доступные команды:\n"
+            "- /start — регистрация\n"
+            "- /mygames — моя активная история\n"
+            "- /queue — очередь игроков\n"
+            "- /progress — стадия прогресса\n"
+            "- /canon — краткий канон\n"
+            "- /story — показать текущую историю\n"
+            "- /idea — отправьте идею текстом\n"
+            "- /leave — выйти из истории\n"
+            "- /help — эта справка\n"
         )
         await message.answer(text)
 

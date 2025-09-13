@@ -68,12 +68,13 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
             service = QueueService(session)
             entries = service.list_story_queue(story_id)
+            head_entry = service.get_current_player(story_id)
 
             lines = ["Текущая очередь:"]
             for entry in entries:
-                marker = (
-                    "👉 " if entry.user_id == user.id and entry.position == 1 else ""
-                )
+                # 👉 всегда показывает, чей сейчас ход (голова очереди)
+                is_head = head_entry is not None and entry.id == head_entry.id
+                marker = "👉 " if is_head else ""
                 uname = entry.user.username or f"id{entry.user.telegram_id}"
                 lines.append(f"{marker}{entry.position}. @{uname}")
 

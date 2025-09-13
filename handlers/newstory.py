@@ -16,6 +16,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from src.config import Config
 from src.models.group import Group
 from src.services.story_service import StoryService
+from src.models.user import User
+from src.services.queue_service import QueueService, QueueConstraintError
 
 
 def _extract_title_from_text(full_text: str | None) -> str | None:
@@ -78,6 +80,31 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 group_id=group.id,
             )
 
+            # 4) Автодобавление инициатора в очередь (MVP)
+            tg_author = message.from_user
+            if tg_author is not None:
+                # Найти/создать пользователя
+                user = (
+                    session.query(User).filter(User.telegram_id == tg_author.id).first()
+                )
+                if user is None:
+                    user = User(
+                        telegram_id=tg_author.id,
+                        username=tg_author.username,
+                        first_name=tg_author.first_name,
+                        last_name=tg_author.last_name,
+                    )
+                    session.add(user)
+                    session.flush()
+
+                queue = QueueService(session)
+                try:
+                    queue.add_user_to_story_queue(story_id=story.id, user_id=user.id)
+                except QueueConstraintError:
+                    # Пользователь уже участвует в другой активной истории —
+                    # допустимо для MVP
+                    pass
+
             session.commit()
         except Exception:
             session.rollback()
@@ -88,8 +115,10 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
         await message.reply(
             (
                 f"✅ Создана новая история: <b>{story.title}</b> (id={story.id}).\n"
-                f"Инициатор команды считается админом истории (MVP).\n"
-                f"Доступные команды: /story."
+                f"Инициатор становится админом истории (MVP).\n"
+                f"Вы добавлены в очередь.\n"
+                f"Дальше: пригласите игроков /join (до {config.max_queue_size}).\n"
+                f"В личке: /mygames, /queue, отправьте идею текстом."
             )
         )
 

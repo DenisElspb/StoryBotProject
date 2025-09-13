@@ -17,6 +17,7 @@ from src.config import Config
 from src.models.queue import QueueEntry
 from src.models.user import User
 from src.services.story_service import StoryService
+from src.services.utils import progress_stage_from_rounds
 
 
 def _find_active_story_id_for_user(session: Session, user_id: int) -> Optional[int]:
@@ -64,9 +65,8 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
             service = StoryService(session)
             story = service.get_by_id(story_id)
-            await message.answer(
-                f"Прогресс: завершено раундов — {story.rounds_completed}."
-            )
+            stage = progress_stage_from_rounds(story.rounds_completed)
+            await message.answer(f"Прогресс: {stage}")
         finally:
             session.close()
 

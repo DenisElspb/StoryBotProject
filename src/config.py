@@ -47,6 +47,8 @@ class Config:
         self.max_rounds_per_story: int = int(os.getenv("MAX_ROUNDS_PER_STORY", "10"))
         self.min_rounds_per_story: int = int(os.getenv("MIN_ROUNDS_PER_STORY", "7"))
         self.max_queue_size: int = int(os.getenv("MAX_QUEUE_SIZE", "6"))
+        # Жанр по умолчанию для генерации сцен (если не задано в истории)
+        self.default_genre: str = os.getenv("DEFAULT_GENRE", "fantasy")
 
     def _get_required_env(self, key: str) -> str:
         """Получение обязательной переменной окружения"""

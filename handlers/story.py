@@ -17,8 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from src.config import Config
-from src.models.enums import StepType, StoryStatus
-from src.models.group import Group
+from src.models.enums import StepType
 from src.models.queue import QueueEntry
 from src.models.step import Step
 from src.models.story import Story
@@ -57,50 +56,30 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
     @router.message(Command("story"))
     async def cmd_story(message: Message) -> None:  # noqa: D401
-        """Обработчик /story: выводит публичный текст текущей истории."""
+        """Обработчик /story: доступен только в личном чате."""
+
+        if message.chat.type != ChatType.PRIVATE:
+            await message.answer("Команда доступна только в личном чате.")
+            return
 
         session = session_factory()
         try:
             story: Optional[Story] = None
 
-            if message.chat.type in (ChatType.GROUP, ChatType.SUPERGROUP):
-                # История по текущей группе
-                tg_group_id = int(message.chat.id)
-                group = (
-                    session.query(Group)
-                    .filter(Group.telegram_id == tg_group_id)
-                    .first()
-                )
-                if group is None:
-                    await message.answer("Для этой группы ещё нет историй.")
-                    return
-                stmt = (
-                    select(Story)
-                    .where(Story.group_id == group.id)
-                    .where(Story.status == StoryStatus.ACTIVE)
-                    .order_by(Story.created_at.desc())
-                    .limit(1)
-                )
-                story = session.scalars(stmt).first()
-            else:
-                # История по участию пользователя
-                tg_user = message.from_user
-                if tg_user is None:
-                    return
-                user = (
-                    session.query(User).filter(User.telegram_id == tg_user.id).first()
-                )
-                if user is None:
-                    await message.answer("Сначала используйте /start.")
-                    return
-                q_stmt = (
-                    select(QueueEntry).where(QueueEntry.user_id == user.id).limit(1)
-                )
-                q_entry = session.scalars(q_stmt).first()
-                if q_entry is None:
-                    await message.answer("У вас нет активной истории.")
-                    return
-                story = session.get(Story, q_entry.story_id)
+            # История по участию пользователя
+            tg_user = message.from_user
+            if tg_user is None:
+                return
+            user = session.query(User).filter(User.telegram_id == tg_user.id).first()
+            if user is None:
+                await message.answer("Сначала используйте /start.")
+                return
+            q_stmt = select(QueueEntry).where(QueueEntry.user_id == user.id).limit(1)
+            q_entry = session.scalars(q_stmt).first()
+            if q_entry is None:
+                await message.answer("У вас нет активной истории.")
+                return
+            story = session.get(Story, q_entry.story_id)
 
             if story is None:
                 await message.answer("Активная история не найдена.")
