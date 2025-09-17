@@ -12,6 +12,7 @@ from aiogram.types import Message
 from sqlalchemy.orm import Session, sessionmaker
 
 from src.config import Config
+from src.services.keyboards import kb_private_main_menu
 
 
 def get_router(session_factory: sessionmaker[Session], config: Config) -> Router:
@@ -50,6 +51,6 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             "- /leave — выйти из истории\n"
             "- /help — эта справка\n"
         )
-        await message.answer(text)
+        await message.answer(text, reply_markup=kb_private_main_menu())
 
     return router

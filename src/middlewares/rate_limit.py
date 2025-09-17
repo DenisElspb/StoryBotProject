@@ -9,7 +9,7 @@ import time
 from typing import Any, Awaitable, Callable, Dict, Optional
 
 from aiogram.dispatcher.middlewares.base import BaseMiddleware
-from aiogram.types import Message
+from aiogram.types import Message, CallbackQuery
 
 
 class RateLimitMiddleware(BaseMiddleware):
@@ -49,15 +49,23 @@ class RateLimitMiddleware(BaseMiddleware):
     async def __call__(
         self,
         handler: Callable[[Message, Dict[str, Any]], Awaitable[Any]],
-        event: Message,
+        event: Message | CallbackQuery,
         data: Dict[str, Any],
     ) -> Any:
+        # Унифицированно поддерживаем Message и CallbackQuery
         user = getattr(event, "from_user", None)
+        if user is None and isinstance(event, CallbackQuery):
+            user = getattr(event, "from_user", None)
         user_id = getattr(user, "id", None)
         if user_id is None:
             return await handler(event, data)
 
-        required_interval = self._get_required_interval(event)
+        # Для колбэков используем командный интервал по данным исходного сообщения,
+        # либо общий дефолт
+        base_message = event.message if isinstance(event, CallbackQuery) else event
+        required_interval = self._get_required_interval(
+            base_message  # type: ignore[arg-type]
+        )
         if required_interval <= 0:
             return await handler(event, data)
 

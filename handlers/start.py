@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from src.config import Config
 from src.models.user import User
+from src.services.keyboards import kb_private_start
 
 
 def _get_or_create_user(session: Session, tg: TgUser) -> User:
@@ -71,12 +72,8 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
         text = (
             "Привет! Я StoryBot — создаём коллективные истории с ИИ.\n\n"
-            "Доступные команды:\n"
-            "- /help — краткая справка\n"
-            "- /queue — текущая очередь (в личке)\n"
-            "- /progress — прогресс истории (в личке)\n"
-            "- /canon — краткое резюме (в личке)\n"
+            "Нажмите «Старт», чтобы открыть главное меню."
         )
-        await message.answer(text)
+        await message.answer(text, reply_markup=kb_private_start())
 
     return router

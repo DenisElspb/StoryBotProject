@@ -22,6 +22,7 @@ from handlers.mygames import get_router as mygames_router
 from handlers.skip import get_router as skip_router
 from handlers.message import get_router as message_router
 from handlers.join import get_router as join_router
+from handlers.callbacks import get_router as callbacks_router
 from aiogram.types import (
     BotCommand,
     BotCommandScopeDefault,
@@ -70,6 +71,8 @@ class StoryBot:
         self.dp.include_router(mygames_router(self.session_factory, self.config))
         self.dp.include_router(skip_router(self.session_factory, self.config))
         self.dp.include_router(message_router(self.session_factory, self.config))
+        # Inline callbacks
+        self.dp.include_router(callbacks_router(self.session_factory, self.config))
 
     def _register_middlewares(self) -> None:
         """Регистрация глобальных middleware (rate limiting)."""
@@ -80,6 +83,14 @@ class StoryBot:
             "skip": 1.0,
         }
         self.dp.message.middleware(
+            RateLimitMiddleware(
+                default_min_interval_sec=0.8,
+                command_min_intervals=command_intervals,
+                too_many_message_factory=M.too_many_requests,
+            )
+        )
+        # Тот же лимитер применяется и к callback_query
+        self.dp.callback_query.middleware(
             RateLimitMiddleware(
                 default_min_interval_sec=0.8,
                 command_min_intervals=command_intervals,
