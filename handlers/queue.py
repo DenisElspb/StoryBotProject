@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from typing import Optional
+import logging
 
 from aiogram import Router
 from aiogram.enums import ChatType
@@ -18,18 +19,11 @@ from src.config import Config
 from src.models.queue import QueueEntry
 from src.models.user import User
 from src.services.queue_service import QueueService
+from src.services.utils import find_active_story_by_user
+from src.services.messages import M
 
 
-def _find_active_story_id_for_user(session: Session, user_id: int) -> Optional[int]:
-    """Определить активную историю, где пользователь состоит в очереди (MVP)."""
-
-    entry = (
-        session.query(QueueEntry)
-        .filter(QueueEntry.user_id == user_id)
-        .order_by(QueueEntry.created_at.desc())
-        .first()
-    )
-    return entry.story_id if entry else None
+logger = logging.getLogger(__name__)
 
 
 def get_router(session_factory: sessionmaker[Session], config: Config) -> Router:
@@ -42,11 +36,12 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
         """Обработчик /queue."""
 
         if message.chat.type != ChatType.PRIVATE:
-            await message.answer("Команда доступна только в личном чате.")
+            await message.answer(M.PRIVATE_ONLY)
             return
 
         session = session_factory()
         try:
+            logger.debug("/queue: user=%s", getattr(message.from_user, "id", None))
             tg_user = message.from_user
             user = session.query(User).filter(User.telegram_id == tg_user.id).first()
             if user is None:
@@ -61,14 +56,14 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 session.flush()
                 session.commit()
 
-            story_id = _find_active_story_id_for_user(session, user.id)
-            if story_id is None:
-                await message.answer("У вас сейчас нет активной истории.")
+            story = find_active_story_by_user(session, tg_user.id)
+            if story is None:
+                await message.answer(M.NO_ACTIVE_STORY)
                 return
 
             service = QueueService(session)
-            entries = service.list_story_queue(story_id)
-            head_entry = service.get_current_player(story_id)
+            entries = service.list_story_queue(story.id)
+            head_entry = service.get_current_player(story.id)
 
             lines = ["Текущая очередь:"]
             for entry in entries:

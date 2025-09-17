@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from src.models.queue import QueueEntry
+from src.models.story import Story
 
 
 class QueueConstraintError(Exception):
@@ -103,12 +104,21 @@ class QueueService:
         self._session.flush()
 
         # Сдвигаем позиции выше удалённой на -1
-        self._compact_positions_after_removal(
-            story_id=story_id, removed_position=removed_position
-        )
+        self._compact_positions_after_removal(story_id=story_id)
 
         # Сбрасываем счётчик пропусков для пользователя
         self._consecutive_skips.pop((story_id, user_id), None)
+
+        # Если очередь опустела — удаляем историю целиком (каскадно)
+        remaining_count_stmt = select(func.count(QueueEntry.id)).where(
+            QueueEntry.story_id == story_id
+        )
+        remaining = int(self._session.execute(remaining_count_stmt).scalar_one() or 0)
+        if remaining == 0:
+            story = self._session.get(Story, story_id)
+            if story is not None:
+                self._session.delete(story)
+                self._session.flush()
         return True
 
     # --------------------------- Ротация ---------------------------
@@ -193,10 +203,11 @@ class QueueService:
         max_pos = self._session.execute(stmt).scalar_one_or_none()
         return int(max_pos or 0) + 1
 
-    def _compact_positions_after_removal(
-        self, *, story_id: int, removed_position: int
-    ) -> None:
-        """Сдвиг позиций после удаления записи, чтобы не было дырок."""
+    def _compact_positions_after_removal(self, *, story_id: int) -> None:
+        """Сдвиг позиций после удаления записи, чтобы не было дырок.
+
+        removed_position не используется в текущей реализации, параметр убран.
+        """
         entries = self.list_story_queue(story_id)
         # Переназначаем позиции 1..N последовательно
         for index, entry in enumerate(entries, start=1):

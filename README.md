@@ -84,10 +84,50 @@ cp env.example .env
 # Отредактируйте .env с вашими токенами
 ```
 
+### Переменные окружения
+
+- BOT_TOKEN — токен Telegram бота (обязательно)
+- OPENAI_API_KEY — ключ доступа к провайдеру OpenAI-совместимого API (обязательно)
+- OPENAI_MODEL — модель, по умолчанию `openai/gpt-4.1-nano`
+- OPENAI_BASE_URL — базовый URL совместимого шлюза (например, `https://api.polza.ai/api/v1`)
+- DATABASE_URL — строка подключения к БД, по умолчанию `sqlite:///data/storybot.db`
+- LOG_LEVEL — уровень логирования (`INFO`/`DEBUG`), по умолчанию `INFO`
+- LOG_FILE — путь к лог-файлу, по умолчанию `data/bot.log`
+- STORY_TIMEOUT_HOURS — таймаут хода в часах (6..10), по умолчанию `8`
+- MAX_STORY_LENGTH — ограничение длины истории, по умолчанию `1000`
+- MAX_ROUNDS_PER_STORY — максимум раундов, по умолчанию `10`
+- MIN_ROUNDS_PER_STORY — минимум раундов, по умолчанию `7`
+- MAX_QUEUE_SIZE — размер очереди (4..6), по умолчанию `6`
+- DEFAULT_GENRE — жанр по умолчанию для генерации, по умолчанию `fantasy`
+
 ## 📖 Документация
 
 - [Техническое задание](docs/TZ.md)
 - [План разработки](docs/development_plan.md)
+
+## 🔧 Dev-скрипты
+
+Для локальной проверки функционала доступны скрипты в `scripts/`:
+
+- `scripts/seed_dev_data.py` — сидинг данных для разработки
+- `scripts/smoke_ai.py` — быстрая проверка AI-сервиса
+- `scripts/smoke_story_service.py` — проверка сервиса историй
+- `scripts/smoke_queue_service.py` — проверка очереди
+- `scripts/smoke_game_engine.py` — проверка игрового движка
+
+Запуск:
+
+```bash
+venv\Scripts\python scripts\smoke_queue_service.py  # Windows
+# или
+python scripts/smoke_queue_service.py                 # Linux/Mac
+```
+
+## 🧭 Меню команд Telegram
+
+Команды для приватных и групповых чатов регистрируются при старте бота.
+Если меню в чатах не обновилось — перезапустите бота. В крайнем случае
+вызовите регистрацию вручную из кода (`set_my_commands`).
 
 ## 🤝 Участие в разработке
 

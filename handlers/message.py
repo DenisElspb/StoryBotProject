@@ -18,15 +18,15 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from src.config import Config
 from src.models.enums import StoryStatus
-from src.models.queue import QueueEntry
-from src.models.story import Story
 from src.models.user import User
 from src.services.ai.factory import build_ai_service
 from src.services.game_engine import GameEngine, TurnContext
 from src.services.queue_service import QueueService
 from src.services.story_service import StoryService
 from src.services.genre_service import GenreManager
-from src.services.utils import progress_stage_from_rounds
+from src.services.utils import progress_stage_from_rounds, find_active_story_by_user
+from src.services.messages import M
+from src.services.debounce import debounce_singleton
 
 
 def get_router(session_factory: sessionmaker[Session], config: Config) -> Router:
@@ -45,33 +45,22 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 return
             user = session.query(User).filter(User.telegram_id == tg.id).first()
             if user is None:
-                await message.answer("Сначала используйте /start.")
+                await message.answer(M.START_FIRST)
                 return
 
-            # Определим активную историю через участие в очереди
-            entry = (
-                session.query(QueueEntry)
-                .filter(QueueEntry.user_id == user.id)
-                .order_by(QueueEntry.created_at.desc())
-                .first()
-            )
-            if entry is None:
-                await message.answer(
-                    "У вас сейчас нет активной истории. Используйте /mygames."
-                )
+            # Определим активную историю через утилиту
+            story = find_active_story_by_user(session, tg.id)
+            if story is None:
+                await message.answer(M.NO_ACTIVE_STORY)
                 return
-
-            story = session.get(Story, entry.story_id)
-            if story is None or story.status != StoryStatus.ACTIVE:
-                await message.answer("История не активна.")
+            if story.status != StoryStatus.ACTIVE:
+                await message.answer(M.INACTIVE_STORY)
                 return
 
             queue = QueueService(session)
             head = queue.get_current_player(story.id)
             if head is None or head.user_id != user.id:
-                await message.answer(
-                    "Сейчас не ваш ход. Дождитесь своей очереди или проверьте /queue."
-                )
+                await message.answer(M.NOT_YOUR_TURN)
                 return
 
             # Собираем контекст и сервисы
@@ -106,21 +95,11 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
             notifications: list[str] = []
 
-            # Идемпотентность: простейший дебаунс по времени (10 секунд)
+            # Дебаунс через сервис (10 секунд)
             user_meta_key = f"last_idea_ts_{user.id}"
-            from time import monotonic
-
-            if not hasattr(message.bot, "_idea_ts"):
-                setattr(message.bot, "_idea_ts", {})
-            idea_ts = getattr(message.bot, "_idea_ts")
-            now = monotonic()
-            last = idea_ts.get(user_meta_key, 0)
-            if now - last < 10:
-                await message.answer(
-                    "Идея уже принята. Подождите немного и попробуйте снова."
-                )
+            if not debounce_singleton.allow(user_meta_key, min_interval_seconds=10):
+                await message.answer(M.IDEA_ALREADY_ACCEPTED)
                 return
-            idea_ts[user_meta_key] = now
 
             def publish_public_text(
                 story_id: int, public_text: str, author_user_id: int
@@ -128,8 +107,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 # MVP: публикацию в группу реализуем на этапе 6; пока уведомим автора
                 if author_user_id == user.id:
                     notifications.append(
-                        "Продолжение сгенерировано. "
-                        "Публикация в группу — в ближайшее время."
+                        "Продолжение сгенерировано. Публикация в группу — в ближайшее время."
                     )
 
             def notify_user(user_id: int, text: str) -> None:
@@ -139,28 +117,25 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
             idea_text = (message.text or "").strip()
             if not idea_text:
-                await message.answer("Текст идеи пуст.")
+                await message.answer(M.EMPTY_IDEA_TEXT)
                 return
 
-            # Атомарная транзакция хода (savepoint, т.к. сессия уже активна)
-            with session.begin_nested():
-                engine.process_turn(
-                    ctx=ctx,
-                    idea_text=idea_text,
-                    ai=ai,
-                    publish_public_text=publish_public_text,
-                    notify_user=notify_user,
-                )
+            # Выполняем ход и коммитим изменения явно, чтобы избежать конфликтов транзакций
+            engine.process_turn(
+                ctx=ctx,
+                idea_text=idea_text,
+                ai=ai,
+                publish_public_text=publish_public_text,
+                notify_user=notify_user,
+            )
+            session.commit()
 
             # Отправим накопленные уведомления (если есть)
             if notifications:
                 for note in notifications:
                     await message.answer(note)
             else:
-                await message.answer(
-                    "Идея принята. Продолжение сгенерировано "
-                    "и будет опубликовано в группе."
-                )
+                await message.answer(M.IDEA_ACCEPTED)
         except Exception:
             session.rollback()
             raise

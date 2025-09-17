@@ -100,11 +100,12 @@ class StoryBot:
                 s.execute(text("SELECT 1 FROM stories LIMIT 1"))
                 s.execute(text("SELECT 1 FROM queue_entries LIMIT 1"))
                 s.execute(text("SELECT 1 FROM steps LIMIT 1"))
+            self.logger.info("DB health-check passed")
             await self._register_bot_commands()
             # Запуск polling
             await self.dp.start_polling(self.bot)
         except Exception as e:
-            self.logger.error(f"Ошибка запуска бота: {e}")
+            self.logger.error(f"DB health-check failed or startup error: {e}")
             raise
         finally:
             await self.bot.session.close()

@@ -18,6 +18,8 @@ from src.models.group import Group
 from src.services.story_service import StoryService
 from src.models.user import User
 from src.services.queue_service import QueueService, QueueConstraintError
+from src.services.utils import find_active_story_by_group
+from src.services.messages import M
 
 
 def _extract_title_from_text(full_text: str | None) -> str | None:
@@ -51,7 +53,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             message.chat.type != ChatType.SUPERGROUP
             and message.chat.type != ChatType.GROUP
         ):
-            await message.answer("Команда для группового чата")
+            await message.answer(M.GROUP_CHAT_ONLY)
             return
 
         session = session_factory()
@@ -67,12 +69,18 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 session.add(group)
                 session.flush()
 
-            # 2) Определить заголовок
+            # 2) Проверка: в группе уже есть активная история?
+            existing = find_active_story_by_group(session, tg_group_id)
+            if existing is not None:
+                await message.answer(M.GROUP_ALREADY_HAS_ACTIVE)
+                return
+
+            # 3) Определить заголовок
             user_title = _extract_title_from_text(message.text)
             default_title = f"История группы «{tg_group_title}»"
             title = user_title or default_title
 
-            # 3) Создать историю через доменный сервис
+            # 4) Создать историю через доменный сервис
             service = StoryService(session)
             story = service.create_story(
                 title=title,
@@ -80,7 +88,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 group_id=group.id,
             )
 
-            # 4) Автодобавление инициатора в очередь (MVP)
+            # 5) Автодобавление инициатора в очередь (MVP)
             tg_author = message.from_user
             if tg_author is not None:
                 # Найти/создать пользователя
@@ -112,7 +120,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
         finally:
             session.close()
 
-        await message.reply(
+        await message.answer(
             (
                 f"✅ Создана новая история: <b>{story.title}</b> (id={story.id}).\n"
                 f"Инициатор становится админом истории (MVP).\n"

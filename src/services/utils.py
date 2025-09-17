@@ -25,6 +25,32 @@ def find_active_story_by_group(session: Session, tg_group_id: int) -> Optional[S
     return cast(Optional[Story], session.scalars(stmt).first())
 
 
+def find_active_story_with_queue_by_group(
+    session: Session, tg_group_id: int
+) -> Optional[Story]:
+    """Найти активную историю группы, у которой есть участники очереди.
+
+    Если таких нет, вернуть последнюю активную историю (как fallback).
+    """
+    group = session.query(Group).filter(Group.telegram_id == tg_group_id).first()
+    if group is None:
+        return None
+    # Сначала пробуем истории с непустой очередью
+    stmt_with_queue = (
+        select(Story)
+        .join(QueueEntry, QueueEntry.story_id == Story.id)
+        .where(Story.group_id == group.id)
+        .where(Story.status == StoryStatus.ACTIVE)
+        .order_by(Story.created_at.desc())
+        .limit(1)
+    )
+    story = session.scalars(stmt_with_queue).first()
+    if story is not None:
+        return cast(Optional[Story], story)
+    # Если нет активной истории с участниками — возвращаем None
+    return None
+
+
 def find_active_story_by_user(session: Session, tg_user_id: int) -> Optional[Story]:
     user: Optional[User] = (
         session.query(User).filter(User.telegram_id == tg_user_id).first()

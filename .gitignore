@@ -1,5 +1,37 @@
 # Python
 __pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# Virtualenv
+venv/
+.venv/
+
+# Env files
+.env
+.env.*
+
+# IDE
+.vscode/
+.idea/
+
+# Data & logs
+data/*.log
+data/*.db
+data/backups/*.log
+data/backups/*.db
+
+# Alembic cache
+migrations/__pycache__/
+migrations/versions/__pycache__/
+
+# OS
+Thumbs.db
+Desktop.ini
+# Python
+__pycache__/
 *.py[cod]
 *$py.class
 *.so

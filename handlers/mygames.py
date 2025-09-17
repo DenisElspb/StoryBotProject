@@ -16,6 +16,7 @@ from src.config import Config
 from src.models.queue import QueueEntry
 from src.models.story import Story
 from src.models.user import User
+from src.services.messages import M
 
 
 def get_router(session_factory: sessionmaker[Session], config: Config) -> Router:
@@ -49,7 +50,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 .first()
             )
             if entry is None:
-                await message.answer("У вас нет активных историй.")
+                await message.answer(M.NO_ACTIVE_STORY)
                 return
 
             story = session.get(Story, entry.story_id)

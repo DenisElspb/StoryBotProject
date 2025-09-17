@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import logging
 from aiogram import Router
 from aiogram.enums import ChatType
 from aiogram.filters import Command
@@ -22,29 +23,32 @@ from src.models.group import Group
 from src.models.queue import QueueEntry
 from src.models.story import Story
 from src.models.user import User
-from src.models.enums import StoryStatus
 from src.services.queue_service import QueueService, QueueConstraintError
+from src.services.utils import find_active_story_by_group
+from src.services.messages import M
 
 
 def get_router(session_factory: sessionmaker[Session], config: Config) -> Router:
     router = Router(name="join-router")
+    logger = logging.getLogger(__name__)
 
     @router.message(Command("join"))
     async def cmd_join(message: Message) -> None:  # noqa: D401
         """Обработчик /join: пытается добавить пользователя в очередь истории группы."""
 
         if message.chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP):
-            await message.answer("Команда доступна только в групповом чате.")
+            await message.answer(M.GROUP_CHAT_ONLY)
             return
 
         session = session_factory()
         try:
+            logger.debug("/join: chat=%s user=%s", getattr(message.chat, "id", None), getattr(message.from_user, "id", None))
             tg_user = message.from_user
             if tg_user is None:
                 return
             # Не добавляем самого бота в очередь
             if getattr(tg_user, "is_bot", False):
-                await message.answer("Бот не участвует в истории.")
+                await message.answer(M.BOT_CANNOT_JOIN)
                 return
 
             # 1) Найдём/создадим пользователя
@@ -65,23 +69,12 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 session.query(Group).filter(Group.telegram_id == tg_group_id).first()
             )
             if group is None:
-                await message.answer(
-                    "В этой группе ещё не создана история. Используйте /newstory."
-                )
+                await message.answer(M.GROUP_NO_STORY_USE_NEW)
                 return
 
-            stmt = (
-                select(Story)
-                .where(Story.group_id == group.id)
-                .where(Story.status == StoryStatus.ACTIVE)
-                .order_by(Story.created_at.desc())
-                .limit(1)
-            )
-            story = session.scalars(stmt).first()
+            story = find_active_story_by_group(session, tg_group_id)
             if story is None:
-                await message.answer(
-                    "Активная история не найдена. Используйте /newstory."
-                )
+                await message.answer(M.ACTIVE_STORY_NOT_FOUND_USE_NEW)
                 return
 
             # 3) Проверим, не в очереди ли уже пользователь этой истории
@@ -94,20 +87,17 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             )
             exists = session.execute(exists_stmt).scalar_one_or_none() is not None
             if exists:
-                await message.answer("Вы уже участвуете в этой истории.")
+                await message.answer(M.ALREADY_IN_STORY)
                 return
 
-            # 4) Проверим лимит размера очереди
+            # 4) Проверим лимит размера очереди (из конфига)
             count_stmt = select(func.count(QueueEntry.id)).where(
                 QueueEntry.story_id == story.id
             )
             current_count = int(session.execute(count_stmt).scalar_one() or 0)
-            # Временный тестовый лимит: 2 активных игрока
-            limit = 2
+            limit = config.max_queue_size
             if current_count >= limit:
-                await message.answer(
-                    "Уже достигнуто максимальное количество участников."
-                )
+                await message.answer(M.QUEUE_LIMIT_REACHED)
                 return
 
             # 5) Добавим пользователя
@@ -122,16 +112,14 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                     q.remove_user_from_story_queue(story_id=story.id, user_id=user.id)
                     session.flush()
                     session.commit()
-                    await message.answer(
-                        "Уже достигнуто максимальное количество участников."
-                    )
+                    await message.answer(M.QUEUE_LIMIT_REACHED)
                     return
             except QueueConstraintError as exc:
                 await message.answer(str(exc))
                 return
 
             session.commit()
-            await message.answer("Вы добавлены в очередь текущей истории.")
+            await message.answer(M.ADDED_TO_QUEUE)
         except Exception:
             session.rollback()
             raise

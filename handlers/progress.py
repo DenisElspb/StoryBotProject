@@ -18,6 +18,7 @@ from src.models.queue import QueueEntry
 from src.models.user import User
 from src.services.story_service import StoryService
 from src.services.utils import progress_stage_from_rounds
+from src.services.messages import M
 
 
 def _find_active_story_id_for_user(session: Session, user_id: int) -> Optional[int]:
@@ -60,7 +61,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
             story_id = _find_active_story_id_for_user(session, user.id)
             if story_id is None:
-                await message.answer("У вас сейчас нет активной истории.")
+                await message.answer(M.NO_ACTIVE_STORY)
                 return
 
             service = StoryService(session)
