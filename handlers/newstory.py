@@ -20,6 +20,7 @@ from src.models.user import User
 from src.services.queue_service import QueueService, QueueConstraintError
 from src.services.utils import find_active_story_by_group
 from src.services.messages import M
+from src.services.keyboards import kb_group_system
 
 
 def _extract_title_from_text(full_text: str | None) -> str | None:
@@ -127,7 +128,10 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 f"Вы добавлены в очередь.\n"
                 f"Дальше: пригласите игроков /join (до {config.max_queue_size}).\n"
                 f"В личке: /mygames, /queue, отправьте идею текстом."
-            )
+            ),
+            reply_markup=kb_group_system(
+                group_id=int(message.chat.id), story_id=story.id, is_admin=True
+            ),
         )
 
     return router

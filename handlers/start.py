@@ -10,11 +10,12 @@ from typing import Optional, cast
 from aiogram import Router
 from aiogram.filters import Command
 from aiogram.types import Message, User as TgUser
+from aiogram import F
 from sqlalchemy.orm import Session, sessionmaker
 
 from src.config import Config
 from src.models.user import User
-from src.services.keyboards import kb_private_start
+from src.services.keyboards import kb_private_start, kb_private_main_menu
 
 
 def _get_or_create_user(session: Session, tg: TgUser) -> User:
@@ -75,5 +76,10 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             "Нажмите «Старт», чтобы открыть главное меню."
         )
         await message.answer(text, reply_markup=kb_private_start())
+
+    # Кнопка «Старт» из ReplyKeyboard -> показать главное меню
+    @router.message(F.chat.type == "private", F.text == "Старт")
+    async def on_private_start_button(message: Message) -> None:
+        await message.answer("Главное меню:", reply_markup=kb_private_main_menu())
 
     return router
