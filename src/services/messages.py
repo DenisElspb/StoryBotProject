@@ -47,3 +47,12 @@ class M:
         return f"<b>📖 {title}</b>\n"
 
     TRUNCATED_SUFFIX = "\n\n… (усечено)"
+
+    @staticmethod
+    def too_many_requests(remaining_seconds: float) -> str:
+        secs = int(remaining_seconds) + (
+            1 if remaining_seconds - int(remaining_seconds) > 0 else 0
+        )
+        # Минимум 1 секунда для дружественного UX
+        secs = max(1, secs)
+        return f"Слишком часто. Попробуйте снова через {secs} с."

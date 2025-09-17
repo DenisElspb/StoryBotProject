@@ -28,6 +28,8 @@ from aiogram.types import (
     BotCommandScopeAllGroupChats,
 )
 from sqlalchemy import text
+from src.middlewares.rate_limit import RateLimitMiddleware
+from src.services.messages import M
 
 
 class StoryBot:
@@ -47,6 +49,9 @@ class StoryBot:
         # Регистрация обработчиков
         self._register_handlers()
 
+        # Глобальные middleware (rate limiting)
+        self._register_middlewares()
+
     def _register_handlers(self) -> None:
         """Регистрация обработчиков команд"""
         # Базовые команды (п.5.1)
@@ -65,6 +70,22 @@ class StoryBot:
         self.dp.include_router(mygames_router(self.session_factory, self.config))
         self.dp.include_router(skip_router(self.session_factory, self.config))
         self.dp.include_router(message_router(self.session_factory, self.config))
+
+    def _register_middlewares(self) -> None:
+        """Регистрация глобальных middleware (rate limiting)."""
+        # Персональная частота по умолчанию и для тяжёлых команд
+        command_intervals = {
+            "idea": 2.0,
+            "newstory": 1.5,
+            "skip": 1.0,
+        }
+        self.dp.message.middleware(
+            RateLimitMiddleware(
+                default_min_interval_sec=0.8,
+                command_min_intervals=command_intervals,
+                too_many_message_factory=M.too_many_requests,
+            )
+        )
 
     async def _register_bot_commands(self) -> None:
         """Регистрируем команды для приватных и групповых чатов."""

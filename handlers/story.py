@@ -22,6 +22,7 @@ from src.models.step import Step
 from src.models.story import Story
 from src.services.utils import find_active_story_by_user
 from src.services.messages import M
+from src.middlewares.chat_type import ChatTypeMiddleware
 
 
 def _compose_public_story_text(
@@ -53,6 +54,8 @@ def _compose_public_story_text(
 
 def get_router(session_factory: sessionmaker[Session], config: Config) -> Router:
     router = Router(name="story-router")
+    # Валидация типа чата: команда доступна только в личном чате
+    router.message.middleware(ChatTypeMiddleware({ChatType.PRIVATE}, M.PRIVATE_ONLY))
 
     @router.message(Command("story"))
     async def cmd_story(message: Message) -> None:  # noqa: D401

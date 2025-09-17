@@ -22,6 +22,8 @@ from src.services.utils import (
     find_active_story_by_user,
 )
 from src.services.messages import M
+from src.middlewares.chat_type import ChatTypeMiddleware
+from src.filters.is_admin import IsChatAdmin
 
 
 async def _is_chat_admin(message: Message) -> bool:
@@ -38,16 +40,18 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
     router = Router(name="skip-router")
     logger = logging.getLogger(__name__)
 
-    @router.message(Command("skip"))
+    # Валидация типа чата: только группа/супергруппа
+    router.message.middleware(
+        ChatTypeMiddleware({ChatType.GROUP, ChatType.SUPERGROUP}, M.GROUP_ONLY)
+    )
+
+    @router.message(Command("skip"), IsChatAdmin())
     async def cmd_skip(message: Message) -> None:  # noqa: D401
         """Обработчик /skip: принудительный пропуск текущего игрока (админ)."""
 
+        # Дополнительные проверки останутся как fallback, но обычно не сработают
         if message.chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP):
             await message.answer(M.GROUP_ONLY)
-            return
-
-        if not await _is_chat_admin(message):
-            await message.answer(M.ADMIN_REQUIRED)
             return
 
         session = session_factory()
@@ -154,5 +158,10 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             raise
         finally:
             session.close()
+
+    # Второй хендлер на тот же /skip без прав — вернёт явное сообщение об ограничении
+    @router.message(Command("skip"))
+    async def cmd_skip_denied(message: Message) -> None:
+        await message.answer(M.ADMIN_REQUIRED)
 
     return router
