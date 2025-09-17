@@ -107,7 +107,8 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 # MVP: публикацию в группу реализуем на этапе 6; пока уведомим автора
                 if author_user_id == user.id:
                     notifications.append(
-                        "Продолжение сгенерировано. Публикация в группу — в ближайшее время."
+                        "Продолжение сгенерировано. "
+                        "Публикация в группу — в ближайшее время."
                     )
 
             def notify_user(user_id: int, text: str) -> None:
@@ -120,7 +121,8 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 await message.answer(M.EMPTY_IDEA_TEXT)
                 return
 
-            # Выполняем ход и коммитим изменения явно, чтобы избежать конфликтов транзакций
+            # Выполняем ход и коммитим изменения явно,
+            # чтобы избежать конфликтов транзакций
             engine.process_turn(
                 ctx=ctx,
                 idea_text=idea_text,

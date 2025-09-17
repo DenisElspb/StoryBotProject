@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-from typing import Optional
 import logging
 
 from aiogram import Router
@@ -16,7 +15,6 @@ from aiogram.types import Message
 from sqlalchemy.orm import Session, sessionmaker
 
 from src.config import Config
-from src.models.queue import QueueEntry
 from src.models.user import User
 from src.services.queue_service import QueueService
 from src.services.utils import find_active_story_by_user

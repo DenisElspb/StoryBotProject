@@ -40,7 +40,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
         """Обработчик /canon."""
 
         if message.chat.type != ChatType.PRIVATE:
-            await message.answer("Команда доступна только в личном чате.")
+            await message.answer(M.PRIVATE_ONLY)
             return
 
         session = session_factory()

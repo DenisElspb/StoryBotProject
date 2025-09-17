@@ -33,5 +33,3 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
         await message.answer("\n".join(lines))
 
     return router
-
-

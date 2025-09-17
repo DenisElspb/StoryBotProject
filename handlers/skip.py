@@ -14,7 +14,6 @@ from aiogram.types import Message
 from sqlalchemy.orm import Session, sessionmaker
 
 from src.config import Config
-from src.models.group import Group
 from src.services.queue_service import QueueService
 from src.services.story_service import StoryService
 from src.models.user import User
@@ -53,7 +52,11 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
         session = session_factory()
         try:
-            logger.debug("/skip: chat=%s user=%s", getattr(message.chat, "id", None), getattr(message.from_user, "id", None))
+            logger.debug(
+                "/skip: chat=%s user=%s",
+                getattr(message.chat, "id", None),
+                getattr(message.from_user, "id", None),
+            )
             # Определяем активную историю, привязанную к группе
             tg_group_id = int(message.chat.id)
             story = find_active_story_with_queue_by_group(session, tg_group_id)
@@ -64,7 +67,8 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             q = QueueService(session)
             s = StoryService(session)
 
-            # Проверяем размер очереди: если один участник — пропуск не имеет смысла
+            # Проверяем размер очереди:
+            # если один участник — пропуск не имеет смысла
             entries = q.list_story_queue(story.id)
             if not entries:
                 await message.answer(M.ACTIVE_STORY_NOT_FOUND)
@@ -73,8 +77,8 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 lone = entries[0]
                 lone_user = session.get(User, lone.user_id)
 
-                # 1) Если единственный участник уже не состоит в активной истории (по util) —
-                #    удаляем историю как застывшую
+                # 1) Если единственный участник уже не состоит
+                #    в активной истории (по util) — удаляем историю как застывшую
                 lone_has_active = False
                 if lone_user and lone_user.telegram_id:
                     lone_has_active = (
@@ -91,8 +95,9 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                     await message.answer(M.ACTIVE_STORY_NOT_FOUND)
                     return
 
-                # 2) Проверим членство единственного участника в группе: если left/kicked —
-                #    уберём его из очереди и при пустой очереди удалим историю
+                # 2) Проверим членство единственного участника в группе
+                #    (если left/kicked) — уберём его из очереди и при пустой
+                #    очереди удалим историю
                 try:
                     member = await message.bot.get_chat_member(
                         message.chat.id,
@@ -100,7 +105,9 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                     )
                     status = getattr(member, "status", None)
                     if status in {ChatMemberStatus.LEFT, ChatMemberStatus.KICKED}:
-                        q.remove_user_from_story_queue(story_id=story.id, user_id=lone.user_id)
+                        q.remove_user_from_story_queue(
+                            story_id=story.id, user_id=lone.user_id
+                        )
                         session.flush()
                         # после удаления смотрим, остались ли кто‑то
                         if not q.list_story_queue(story.id):
@@ -113,7 +120,8 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                             await message.answer(M.ACTIVE_STORY_NOT_FOUND)
                             return
                 except Exception:
-                    # игнорируем ошибки запроса членства, переходим к сообщению о запрете пропуска
+                    # игнорируем ошибки запроса членства,
+                    # переходим к сообщению о запрете пропуска
                     pass
 
                 await message.answer(M.SKIP_NOT_ALLOWED_SINGLE)
@@ -134,8 +142,10 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 try:
                     await message.bot.send_message(
                         skipped_user.telegram_id,
-                        "Ваш ход пропущен администратором. "
-                        "Вы перемещены в конец очереди.",
+                        (
+                            "Ваш ход пропущен администратором. "
+                            "Вы перемещены в конец очереди."
+                        ),
                     )
                 except Exception:
                     pass

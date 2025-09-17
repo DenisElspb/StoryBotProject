@@ -21,7 +21,6 @@ from sqlalchemy.orm import Session, sessionmaker
 from src.config import Config
 from src.models.group import Group
 from src.models.queue import QueueEntry
-from src.models.story import Story
 from src.models.user import User
 from src.services.queue_service import QueueService, QueueConstraintError
 from src.services.utils import find_active_story_by_group
@@ -42,7 +41,11 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
         session = session_factory()
         try:
-            logger.debug("/join: chat=%s user=%s", getattr(message.chat, "id", None), getattr(message.from_user, "id", None))
+            logger.debug(
+                "/join: chat=%s user=%s",
+                getattr(message.chat, "id", None),
+                getattr(message.from_user, "id", None),
+            )
             tg_user = message.from_user
             if tg_user is None:
                 return

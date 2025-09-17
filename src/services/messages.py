@@ -18,9 +18,13 @@ class M:
     QUEUE_EMPTY = "Очередь пуста. Создайте историю и добавьте игроков."
     ADMIN_REQUIRED = "Недостаточно прав: требуется администратор чата."
     BOT_CANNOT_JOIN = "Бот не участвует в истории."
-    GROUP_NO_STORY_USE_NEW = "В этой группе ещё не создана история. Используйте /newstory."
+    GROUP_NO_STORY_USE_NEW = (
+        "В этой группе ещё не создана история. Используйте /newstory."
+    )
     ACTIVE_STORY_NOT_FOUND = "Активная история не найдена."
-    ACTIVE_STORY_NOT_FOUND_USE_NEW = "Активная история не найдена. Используйте /newstory."
+    ACTIVE_STORY_NOT_FOUND_USE_NEW = (
+        "Активная история не найдена. Используйте /newstory."
+    )
     ALREADY_IN_STORY = "Вы уже участвуете в этой истории."
     QUEUE_LIMIT_REACHED = "Уже достигнуто максимальное количество участников."
     ADDED_TO_QUEUE = "Вы добавлены в очередь текущей истории."
@@ -43,5 +47,3 @@ class M:
         return f"<b>📖 {title}</b>\n"
 
     TRUNCATED_SUFFIX = "\n\n… (усечено)"
-
-

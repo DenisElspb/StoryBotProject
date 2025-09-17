@@ -24,5 +24,3 @@ class DebounceService:
 
 # Глобальный синглтон для простоты использования из хендлеров
 debounce_singleton = DebounceService()
-
-

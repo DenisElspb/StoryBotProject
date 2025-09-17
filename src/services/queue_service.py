@@ -99,7 +99,6 @@ class QueueService:
         if entry is None:
             return False
 
-        removed_position = entry.position
         self._session.delete(entry)
         self._session.flush()
 
