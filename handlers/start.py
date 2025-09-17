@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from src.config import Config
 from src.models.user import User
-from src.services.keyboards import kb_private_start, kb_private_main_menu
+from src.services.keyboards import kb_private_main_menu
 
 
 def _get_or_create_user(session: Session, tg: TgUser) -> User:
@@ -73,9 +73,9 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
         text = (
             "Привет! Я StoryBot — создаём коллективные истории с ИИ.\n\n"
-            "Нажмите «Старт», чтобы открыть главное меню."
+            "Главное меню:"
         )
-        await message.answer(text, reply_markup=kb_private_start())
+        await message.answer(text, reply_markup=kb_private_main_menu())
 
     # Кнопка «Старт» из ReplyKeyboard -> показать главное меню
     @router.message(F.chat.type == "private", F.text == "Старт")
