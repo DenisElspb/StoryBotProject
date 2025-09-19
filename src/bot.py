@@ -23,6 +23,8 @@ from handlers.skip import get_router as skip_router
 from handlers.message import get_router as message_router
 from handlers.join import get_router as join_router
 from handlers.callbacks import get_router as callbacks_router
+from handlers.menu_buttons import get_router as menu_buttons_router
+from handlers.menu import get_router as menu_router
 from aiogram.types import (
     BotCommand,
     BotCommandScopeDefault,
@@ -70,9 +72,15 @@ class StoryBot:
         self.dp.include_router(leave_router(self.session_factory, self.config))
         self.dp.include_router(mygames_router(self.session_factory, self.config))
         self.dp.include_router(skip_router(self.session_factory, self.config))
+        # Reply‑кнопки в личке должны обрабатываться раньше общего обработчика текстов
+        self.dp.include_router(menu_buttons_router(self.session_factory, self.config))
+        # Общий обработчик текстов в личке (идеи) — в самом конце
         self.dp.include_router(message_router(self.session_factory, self.config))
         # Inline callbacks
         self.dp.include_router(callbacks_router(self.session_factory, self.config))
+        # Reply‑кнопки уже подключены выше
+        # /menu: показать инлайн‑меню в личке
+        self.dp.include_router(menu_router())
 
     def _register_middlewares(self) -> None:
         """Регистрация глобальных middleware (rate limiting)."""

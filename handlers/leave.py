@@ -16,6 +16,7 @@ from src.models.queue import QueueEntry
 from src.models.user import User
 from src.services.queue_service import QueueService
 from src.services.messages import M
+from src.services.keyboards import kb_private_main_menu
 
 
 def get_router(session_factory: sessionmaker[Session], config: Config) -> Router:
@@ -61,9 +62,15 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             session.commit()
 
             if removed:
-                await message.answer("Вы вышли из текущей истории.")
+                await message.answer(
+                    "Вы вышли из текущей истории.",
+                    reply_markup=kb_private_main_menu(),
+                )
             else:
-                await message.answer("Не удалось выйти из истории. Попробуйте позже.")
+                await message.answer(
+                    "Не удалось выйти из истории. Попробуйте позже.",
+                    reply_markup=kb_private_main_menu(),
+                )
         except Exception:
             session.rollback()
             raise

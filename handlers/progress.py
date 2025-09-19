@@ -19,6 +19,7 @@ from src.models.user import User
 from src.services.story_service import StoryService
 from src.services.utils import progress_stage_from_rounds
 from src.services.messages import M
+from src.services.keyboards import kb_private_main_menu
 
 
 def _find_active_story_id_for_user(session: Session, user_id: int) -> Optional[int]:
@@ -67,7 +68,9 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             service = StoryService(session)
             story = service.get_by_id(story_id)
             stage = progress_stage_from_rounds(story.rounds_completed)
-            await message.answer(f"Прогресс: {stage}")
+            await message.answer(
+                f"Прогресс: {stage}", reply_markup=kb_private_main_menu()
+            )
         finally:
             session.close()
 

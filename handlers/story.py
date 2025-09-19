@@ -23,6 +23,7 @@ from src.models.story import Story
 from src.services.utils import find_active_story_by_user
 from src.services.messages import M
 from src.middlewares.chat_type import ChatTypeMiddleware
+from src.services.keyboards import kb_private_main_menu
 
 
 def _compose_public_story_text(
@@ -94,7 +95,9 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             text, truncated = _compose_public_story_text(steps)
             suffix = M.TRUNCATED_SUFFIX if truncated else ""
             header = M.story_header(story.title)
-            await message.answer(header + text + suffix)
+            await message.answer(
+                header + text + suffix, reply_markup=kb_private_main_menu()
+            )
         finally:
             session.close()
 

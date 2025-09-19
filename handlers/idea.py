@@ -18,6 +18,7 @@ from src.models.user import User
 from src.services.queue_service import QueueService
 from src.services.utils import find_active_story_by_user
 from src.services.messages import M
+from src.services.keyboards import kb_private_main_menu
 
 
 def get_router(session_factory: sessionmaker[Session], config: Config) -> Router:
@@ -59,7 +60,9 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 await message.answer(M.NOT_YOUR_TURN)
                 return
 
-            await message.answer(M.SEND_IDEA_PROMPT)
+            await message.answer(
+                M.SEND_IDEA_PROMPT, reply_markup=kb_private_main_menu()
+            )
         finally:
             session.close()
 

@@ -17,6 +17,7 @@ from src.models.queue import QueueEntry
 from src.models.story import Story
 from src.models.user import User
 from src.services.messages import M
+from src.services.keyboards import kb_private_main_menu
 
 
 def get_router(session_factory: sessionmaker[Session], config: Config) -> Router:
@@ -63,7 +64,8 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                     f"Ваша активная история\n"
                     f"- Название: <b>{story.title}</b> (id={story.id})\n"
                     f"Команды: /queue, /progress, /canon, /leave"
-                )
+                ),
+                reply_markup=kb_private_main_menu(),
             )
         finally:
             session.close()

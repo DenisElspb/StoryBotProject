@@ -71,10 +71,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
         finally:
             session.close()
 
-        text = (
-            "Привет! Я StoryBot — создаём коллективные истории с ИИ.\n\n"
-            "Главное меню:"
-        )
+        text = "Привет! Я StoryBot — создаём коллективные истории с ИИ."
         await message.answer(text, reply_markup=kb_private_main_menu())
 
     # Кнопка «Старт» из ReplyKeyboard -> показать главное меню
