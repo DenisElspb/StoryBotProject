@@ -17,6 +17,7 @@ from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
 from src.models.enums import StoryStatus, StepType
+from src.models.queue import QueueEntry
 from src.models.story import Story
 from src.models.step import Step
 from src.services.ai.service import AIService
@@ -82,13 +83,16 @@ class StoryService:
 
     # ------------------------- Завершение ----------------------------
     def complete_story(self, story_id: int) -> Story:
-        """Перевести историю в статус COMPLETED.
+        """Перевести историю в статус COMPLETED и очистить очередь.
 
         Используется, когда игровой цикл дошёл до финала.
         """
 
         story = self.get_by_id(story_id)
         story.status = StoryStatus.COMPLETED
+
+        # Очистим очередь, чтобы пользователь больше не считался участником
+        self._session.query(QueueEntry).filter(QueueEntry.story_id == story.id).delete()
         self._session.flush()
         return story
 

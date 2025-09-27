@@ -52,20 +52,26 @@ def find_active_story_with_queue_by_group(
 
 
 def find_active_story_by_user(session: Session, tg_user_id: int) -> Optional[Story]:
+    """Найти активную историю, в которой участвует пользователь.
+
+    Важно: учитываем только истории со статусом ACTIVE, чтобы завершённые
+    истории не считались актуальными для ввода идей.
+    """
     user: Optional[User] = (
         session.query(User).filter(User.telegram_id == tg_user_id).first()
     )
     if user is None:
         return None
-    q_entry = (
-        session.query(QueueEntry)
-        .filter(QueueEntry.user_id == user.id)
-        .order_by(QueueEntry.created_at.desc())
-        .first()
+
+    stmt = (
+        select(Story)
+        .join(QueueEntry, QueueEntry.story_id == Story.id)
+        .where(QueueEntry.user_id == user.id)
+        .where(Story.status == StoryStatus.ACTIVE)
+        .order_by(Story.created_at.desc())
+        .limit(1)
     )
-    if q_entry is None:
-        return None
-    return cast(Optional[Story], session.get(Story, q_entry.story_id))
+    return cast(Optional[Story], session.scalars(stmt).first())
 
 
 def progress_stage_from_rounds(rounds_completed: int, *, max_rounds: int = 10) -> str:
