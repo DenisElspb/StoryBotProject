@@ -2,25 +2,23 @@
 """Скрипт для проверки зарегистрированных команд бота."""
 
 import asyncio
-
-# noqa: D104
 import sys
 from pathlib import Path
-
-# Добавляем корневую папку проекта в путь
-project_root = Path(__file__).parent.parent
-sys.path.insert(0, str(project_root))
 
 from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.types import (
-    BotCommand,
     BotCommandScopeDefault,
     BotCommandScopeAllGroupChats,
     BotCommandScopeAllChatAdministrators,
 )
-from src.config import Config
+
+# Добавляем корневую папку проекта в путь
+project_root = Path(__file__).parent.parent
+sys.path.insert(0, str(project_root))
+
+from src.config import Config  # noqa: E402
 
 
 async def check_commands() -> None:

@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Скрипт для полной очистки базы данных StoryBot."""
 
-# noqa: D104
 import sys
 from pathlib import Path
+
+from sqlalchemy import text
 
 # Добавляем корневую папку проекта в путь
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
-from src.config import Config
-from src.db.session import get_session_factory
-from sqlalchemy import text
+from src.config import Config  # noqa: E402
+from src.db.session import get_session_factory  # noqa: E402
 
 
 def reset_database() -> None:

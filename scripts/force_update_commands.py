@@ -2,14 +2,8 @@
 """Скрипт для принудительного обновления команд бота с разными scope."""
 
 import asyncio
-
-# noqa: D104
 import sys
 from pathlib import Path
-
-# Добавляем корневую папку проекта в путь
-project_root = Path(__file__).parent.parent
-sys.path.insert(0, str(project_root))
 
 from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
@@ -21,7 +15,12 @@ from aiogram.types import (
     BotCommandScopeAllChatAdministrators,
     BotCommandScopeAllPrivateChats,
 )
-from src.config import Config
+
+# Добавляем корневую папку проекта в путь
+project_root = Path(__file__).parent.parent
+sys.path.insert(0, str(project_root))
+
+from src.config import Config  # noqa: E402
 
 
 async def force_update_commands() -> None:
