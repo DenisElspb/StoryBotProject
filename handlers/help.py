@@ -25,16 +25,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
         """Обработчик /help."""
 
         if message.chat.type in (ChatType.GROUP, ChatType.SUPERGROUP):
-            text = (
-                "Справка (групповой чат):\n\n"
-                "Доступные команды:\n"
-                "- /newstory — создать историю (инициатор — админ истории)\n"
-                "- /join — войти в текущую историю (до лимита)\n"
-                "- /skip — пропустить текущего (для админов чата)\n"
-                "- /help — эта справка\n\n"
-                "Подсказка: история публикуется в группу; личные действия — в ЛС."
-            )
-            await message.answer(text)
+            # В группах панель публикуется отдельным хендлером (handlers/panel.py)
             return
 
         # Личный чат

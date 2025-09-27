@@ -9,6 +9,7 @@ from typing import Optional, cast
 
 from aiogram import Router
 from aiogram.filters import Command
+from aiogram.enums import ChatType
 from aiogram.types import Message, User as TgUser
 from aiogram import F
 from sqlalchemy.orm import Session, sessionmaker
@@ -72,7 +73,11 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             session.close()
 
         text = "Привет! Я StoryBot — создаём коллективные истории с ИИ."
-        await message.answer(text, reply_markup=kb_private_main_menu())
+        # В группах не показываем Reply‑клавиатуру
+        if message.chat.type in (ChatType.GROUP, ChatType.SUPERGROUP):
+            await message.answer(text)
+        else:
+            await message.answer(text, reply_markup=kb_private_main_menu())
 
     # Кнопка «Старт» из ReplyKeyboard -> показать главное меню
     @router.message(F.chat.type == "private", F.text == "Старт")

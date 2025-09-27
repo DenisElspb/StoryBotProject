@@ -30,6 +30,7 @@ class Genre:
     setting: str
     goal: str
     scene_length: str
+    title_ru: str | None = None
 
     def to_prompt_params(self) -> Mapping[str, str]:
         """Возвращает параметры жанра для подстановки в промпт."""
@@ -41,6 +42,14 @@ class Genre:
             "goal": self.goal,
             "scene_length": self.scene_length,
         }
+
+    def display_name_ru(self) -> str:
+        """Возвращает локализованное имя жанра (русское), если задано.
+
+        Падает обратно к системному имени при отсутствии локализации.
+        """
+
+        return (self.title_ru or self.name).strip()
 
 
 class GenreNotFoundError(KeyError):
@@ -226,6 +235,9 @@ class GenreManager:
                 setting=setting,
                 goal=goal,
                 scene_length=scene_length,
+                title_ru=str(cfg.get("title_ru"))
+                if cfg.get("title_ru") is not None
+                else None,
             )
 
         return genres

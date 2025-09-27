@@ -10,27 +10,38 @@ defaults:
 
 genres:
   fantasy:
+    title_ru: Фэнтези
     tone: epic
     setting: medieval_fantasy
     goal: heroic_quest
     scene_length: medium
   sci_fi:
+    title_ru: Научная фантастика
     tone: adventurous
     setting: space_opera
     goal: exploration
     scene_length: medium
   mystery:
+    title_ru: Мистерия
     tone: tense
     setting: modern_city
     goal: unravel_secret
     scene_length: short
   romance:
+    title_ru: Романтика
     tone: heartfelt
     setting: contemporary
     goal: relationship_progress
     scene_length: medium
   horror:
+    title_ru: Хоррор
     tone: dark
     setting: gothic
     goal: survival
     scene_length: short
+  detective:
+    title_ru: Детектив
+    tone: investigative
+    setting: modern_city
+    goal: solve_crime
+    scene_length: medium

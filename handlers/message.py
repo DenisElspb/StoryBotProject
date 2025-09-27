@@ -27,6 +27,7 @@ from src.services.genre_service import GenreManager
 from src.services.utils import progress_stage_from_rounds, find_active_story_by_user
 from src.services.messages import M
 from src.services.debounce import debounce_singleton
+from src.services.group_service import GroupService
 
 
 def get_router(session_factory: sessionmaker[Session], config: Config) -> Router:
@@ -94,6 +95,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             )
 
             notifications: list[str] = []
+            publish_args: list[tuple[int, str, int]] = []
 
             # Дебаунс через сервис (10 секунд)
             user_meta_key = f"last_idea_ts_{user.id}"
@@ -104,12 +106,8 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             def publish_public_text(
                 story_id: int, public_text: str, author_user_id: int
             ) -> None:
-                # MVP: публикацию в группу реализуем на этапе 6; пока уведомим автора
-                if author_user_id == user.id:
-                    notifications.append(
-                        "Продолжение сгенерировано. "
-                        "Публикация в группу — в ближайшее время."
-                    )
+                # Сохраняем параметры публикации; отправим в группу после коммита
+                publish_args.append((story_id, public_text, author_user_id))
 
             def notify_user(user_id: int, text: str) -> None:
                 # Сохраняем уведомления, отправим после завершения процессинга
@@ -131,6 +129,22 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 notify_user=notify_user,
             )
             session.commit()
+
+            # Публикация в группу (после успешного коммита)
+            if publish_args:
+                gs = GroupService(session=session, bot=message.bot, config=config)
+                for s_id, pub_text, author_id in publish_args:
+                    await gs.publish_public_scene(
+                        story_id=s_id, public_text=pub_text, author_user_id=author_id
+                    )
+
+                # Авто‑финализация, если достигнут лимит раундов
+                # Перечитываем историю, чтобы иметь актуальные rounds_completed
+                updated = stories.get_by_id(story.id)
+                if updated.rounds_completed >= config.max_rounds_per_story:
+                    stories.complete_story(updated.id)
+                    session.flush()
+                    await gs.publish_final_message(story_id=updated.id)
 
             # Отправим накопленные уведомления (если есть)
             if notifications:

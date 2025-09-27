@@ -5,7 +5,7 @@ PEP8 и совместимость с aiogram 3.
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Optional, Iterable
 
 from aiogram.types import (
     InlineKeyboardButton,
@@ -13,6 +13,7 @@ from aiogram.types import (
     KeyboardButton,
     ReplyKeyboardMarkup,
 )
+from src.services.genre_service import Genre
 
 
 def kb_private_start() -> ReplyKeyboardMarkup:
@@ -43,7 +44,11 @@ def kb_private_main_menu() -> ReplyKeyboardMarkup:
 
 
 def kb_group_system(
-    group_id: int, story_id: Optional[int], *, is_admin: bool
+    group_id: int,
+    story_id: Optional[int],
+    *,
+    is_admin: bool,
+    join_enabled: bool = True,
 ) -> InlineKeyboardMarkup:
     """Инлайн‑клавиатура под системными сообщениями в группе.
 
@@ -53,7 +58,8 @@ def kb_group_system(
     """
 
     rows: list[list[InlineKeyboardButton]] = []
-    if story_id is not None:
+    # Кнопка «Вступить» только если есть активная история и очередь не заполнена
+    if story_id is not None and join_enabled:
         rows.append(
             [
                 InlineKeyboardButton(
@@ -61,7 +67,8 @@ def kb_group_system(
                 )
             ]
         )
-    if is_admin:
+    # Кнопка «Новая история» только если сейчас нет активной истории и отправитель админ
+    if story_id is None and is_admin:
         rows.append(
             [
                 InlineKeyboardButton(
@@ -106,3 +113,27 @@ def kb_private_main_menu_inline() -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text="Выйти из истории", callback_data="menu:leave")],
         ]
     )
+
+
+def kb_group_genres(group_id: int, genres: Iterable[Genre]) -> InlineKeyboardMarkup:
+    """Инлайн‑клавиатура выбора жанра для группы.
+
+    Каждая кнопка: `genre:<group_id>:<genre_name>`
+    """
+
+    rows: list[list[InlineKeyboardButton]] = []
+    current_row: list[InlineKeyboardButton] = []
+    for g in genres:
+        current_row.append(
+            InlineKeyboardButton(
+                text=g.display_name_ru(),
+                callback_data=f"genre:{group_id}:{g.name}",
+            )
+        )
+        if len(current_row) == 2:
+            rows.append(current_row)
+            current_row = []
+    if current_row:
+        rows.append(current_row)
+
+    return InlineKeyboardMarkup(inline_keyboard=rows)

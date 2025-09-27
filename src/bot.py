@@ -25,10 +25,13 @@ from handlers.join import get_router as join_router
 from handlers.callbacks import get_router as callbacks_router
 from handlers.menu_buttons import get_router as menu_buttons_router
 from handlers.menu import get_router as menu_router
+from handlers.panel import get_router as panel_router
+from handlers.system_events import get_router as system_events_router
 from aiogram.types import (
     BotCommand,
     BotCommandScopeDefault,
     BotCommandScopeAllGroupChats,
+    BotCommandScopeAllChatAdministrators,
 )
 from sqlalchemy import text
 from src.middlewares.rate_limit import RateLimitMiddleware
@@ -81,6 +84,10 @@ class StoryBot:
         # Reply‑кнопки уже подключены выше
         # /menu: показать инлайн‑меню в личке
         self.dp.include_router(menu_router())
+        # /panel: опубликовать панель в группе (кнопка «Вступить в историю»)
+        self.dp.include_router(panel_router(self.session_factory, self.config))
+        # Системные события (автопоказ панели в группе при добавлении/повышении бота)
+        self.dp.include_router(system_events_router(self.session_factory, self.config))
 
     def _register_middlewares(self) -> None:
         """Регистрация глобальных middleware (rate limiting)."""
@@ -107,26 +114,55 @@ class StoryBot:
         )
 
     async def _register_bot_commands(self) -> None:
-        """Регистрируем команды для приватных и групповых чатов."""
-        private_cmds = [
-            BotCommand(command="start", description="Начать"),
-            BotCommand(command="help", description="Справка"),
-            BotCommand(command="mygames", description="Мои истории"),
-            BotCommand(command="queue", description="Очередь"),
-            BotCommand(command="progress", description="Прогресс"),
-            BotCommand(command="canon", description="Канон"),
-            BotCommand(command="story", description="Показать историю"),
-            BotCommand(command="idea", description="Отправить идею"),
-            BotCommand(command="leave", description="Выйти из истории"),
-        ]
-        group_cmds = [
-            BotCommand(command="help", description="Справка"),
-            BotCommand(command="newstory", description="Создать историю"),
-            BotCommand(command="join", description="Войти в историю"),
-            BotCommand(command="skip", description="Пропустить текущего (админ)"),
-        ]
-        await self.bot.set_my_commands(private_cmds, scope=BotCommandScopeDefault())
-        await self.bot.set_my_commands(group_cmds, scope=BotCommandScopeAllGroupChats())
+        """Регистрируем команды для разных типов чатов."""
+        try:
+            # Команды для приватных чатов
+            private_cmds = [
+                BotCommand(command="start", description="Начать"),
+                BotCommand(command="help", description="Справка"),
+                BotCommand(command="mygames", description="Мои истории"),
+                BotCommand(command="queue", description="Очередь"),
+                BotCommand(command="progress", description="Прогресс"),
+                BotCommand(command="canon", description="Канон"),
+                BotCommand(command="story", description="Показать историю"),
+                BotCommand(command="idea", description="Отправить идею"),
+                BotCommand(command="leave", description="Выйти из истории"),
+            ]
+            await self.bot.set_my_commands(private_cmds, scope=BotCommandScopeDefault())
+            self.logger.info(
+                f"Зарегистрированы команды для приватных чатов: {len(private_cmds)} команд"
+            )
+
+            # Команды для групповых чатов
+            group_cmds = [
+                BotCommand(command="help", description="Панель управления"),
+                BotCommand(command="newstory", description="Создать новую историю"),
+                BotCommand(command="join", description="Вступить в историю"),
+            ]
+            await self.bot.set_my_commands(
+                group_cmds, scope=BotCommandScopeAllGroupChats()
+            )
+            self.logger.info(
+                f"Зарегистрированы команды для групп: {len(group_cmds)} команд"
+            )
+
+            # Дополнительные команды для админов групп
+            admin_cmds = [
+                BotCommand(command="help", description="Панель управления"),
+                BotCommand(command="newstory", description="Создать новую историю"),
+                BotCommand(command="join", description="Вступить в историю"),
+                BotCommand(command="skip", description="Пропустить ход"),
+            ]
+            await self.bot.set_my_commands(
+                admin_cmds, scope=BotCommandScopeAllChatAdministrators()
+            )
+            self.logger.info(
+                f"Зарегистрированы команды для админов: {len(admin_cmds)} команд"
+            )
+
+        except Exception as e:
+            self.logger.error(f"Ошибка регистрации команд: {e}")
+            raise
 
     async def start(self) -> None:
         """Запуск бота"""

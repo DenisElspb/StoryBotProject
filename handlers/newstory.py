@@ -15,12 +15,10 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from src.config import Config
 from src.models.group import Group
-from src.services.story_service import StoryService
-from src.models.user import User
-from src.services.queue_service import QueueService, QueueConstraintError
-from src.services.utils import find_active_story_by_group
+from src.services.utils import find_active_story_by_group, find_active_story_by_user
 from src.services.messages import M
-from src.services.keyboards import kb_group_system
+from src.services.keyboards import kb_group_genres
+from src.services.genre_service import GenreManager
 
 
 def _extract_title_from_text(full_text: str | None) -> str | None:
@@ -42,7 +40,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
     @router.message(Command("newstory"))
     async def cmd_newstory(message: Message) -> None:  # noqa: D401
-        """Обработчик /newstory: создаёт активную историю, привязанную к группе.
+        """Обработчик /newstory: сначала выбор жанра, затем создание истории.
 
         Ограничения MVP:
         - Команда доступна только в групповых чатах
@@ -76,62 +74,27 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 await message.answer(M.GROUP_ALREADY_HAS_ACTIVE)
                 return
 
-            # 3) Определить заголовок
-            user_title = _extract_title_from_text(message.text)
-            default_title = f"История группы «{tg_group_title}»"
-            title = user_title or default_title
-
-            # 4) Создать историю через доменный сервис
-            service = StoryService(session)
-            story = service.create_story(
-                title=title,
-                description=None,
-                group_id=group.id,
-            )
-
-            # 5) Автодобавление инициатора в очередь (MVP)
-            tg_author = message.from_user
-            if tg_author is not None:
-                # Найти/создать пользователя
-                user = (
-                    session.query(User).filter(User.telegram_id == tg_author.id).first()
-                )
-                if user is None:
-                    user = User(
-                        telegram_id=tg_author.id,
-                        username=tg_author.username,
-                        first_name=tg_author.first_name,
-                        last_name=tg_author.last_name,
+            # 3) Проверка MVP: пользователь уже участвует в активной истории?
+            tg_user = message.from_user
+            if tg_user is not None:
+                user_active_story = find_active_story_by_user(session, tg_user.id)
+                if user_active_story is not None:
+                    await message.answer(
+                        (
+                            "❌ В MVP вы можете участвовать только в одной истории одновременно.\n"
+                            "Сначала завершите текущую историю или выйдите из неё."
+                        )
                     )
-                    session.add(user)
-                    session.flush()
-
-                queue = QueueService(session)
-                try:
-                    queue.add_user_to_story_queue(story_id=story.id, user_id=user.id)
-                except QueueConstraintError:
-                    # Пользователь уже участвует в другой активной истории —
-                    # допустимо для MVP
-                    pass
-
-            session.commit()
-        except Exception:
-            session.rollback()
-            raise
+                    return
+            # 3) Показать выбор жанров (без создания истории на этом шаге)
+            gm = GenreManager()
+            genres = gm.list()
+            await message.answer(
+                "Выберите жанр новой истории:",
+                reply_markup=kb_group_genres(group_id=tg_group_id, genres=genres),
+            )
+            return
         finally:
             session.close()
-
-        await message.answer(
-            (
-                f"✅ Создана новая история: <b>{story.title}</b> (id={story.id}).\n"
-                f"Инициатор становится админом истории (MVP).\n"
-                f"Вы добавлены в очередь.\n"
-                f"Дальше: пригласите игроков /join (до {config.max_queue_size}).\n"
-                f"В личке: /mygames, /queue, отправьте идею текстом."
-            ),
-            reply_markup=kb_group_system(
-                group_id=int(message.chat.id), story_id=story.id, is_admin=True
-            ),
-        )
 
     return router
