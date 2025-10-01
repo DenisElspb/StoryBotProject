@@ -15,9 +15,8 @@ from aiogram.types import Message
 from sqlalchemy.orm import Session, sessionmaker
 
 from src.config import Config
-from src.models.user import User
 from src.services.queue_service import QueueService
-from src.services.utils import find_active_story_by_user
+from src.services.utils import find_active_story_by_user, get_or_create_user
 from src.services.messages import M
 from src.services.keyboards import kb_private_main_menu
 
@@ -42,18 +41,11 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
         try:
             logger.debug("/queue: user=%s", getattr(message.from_user, "id", None))
             tg_user = message.from_user
-            user = session.query(User).filter(User.telegram_id == tg_user.id).first()
-            if user is None:
-                # Авто‑создание пользователя (на случай, если /start не вызывался)
-                user = User(
-                    telegram_id=tg_user.id,
-                    username=tg_user.username,
-                    first_name=tg_user.first_name,
-                    last_name=tg_user.last_name,
-                )
-                session.add(user)
-                session.flush()
-                session.commit()
+            if tg_user is None:
+                return
+            get_or_create_user(session, tg_user)
+            session.flush()
+            session.commit()
 
             story = find_active_story_by_user(session, tg_user.id)
             if story is None:

@@ -15,15 +15,14 @@ from aiogram import Router
 from aiogram.enums import ChatType
 from aiogram.filters import Command
 from aiogram.types import Message
-from sqlalchemy import select, func
+from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from src.config import Config
 from src.models.group import Group
 from src.models.queue import QueueEntry
-from src.models.user import User
 from src.services.queue_service import QueueService, QueueConstraintError
-from src.services.utils import find_active_story_by_group
+from src.services.utils import find_active_story_by_group, get_or_create_user
 from src.services.messages import M
 
 
@@ -55,16 +54,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 return
 
             # 1) Найдём/создадим пользователя
-            user = session.query(User).filter(User.telegram_id == tg_user.id).first()
-            if user is None:
-                user = User(
-                    telegram_id=tg_user.id,
-                    username=tg_user.username,
-                    first_name=tg_user.first_name,
-                    last_name=tg_user.last_name,
-                )
-                session.add(user)
-                session.flush()
+            user = get_or_create_user(session, tg_user)
 
             # 2) Определим активную историю группы
             tg_group_id = int(message.chat.id)
@@ -94,23 +84,17 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 return
 
             # 4) Проверим лимит размера очереди (из конфига)
-            count_stmt = select(func.count(QueueEntry.id)).where(
-                QueueEntry.story_id == story.id
-            )
-            current_count = int(session.execute(count_stmt).scalar_one() or 0)
-            limit = config.max_queue_size
-            if current_count >= limit:
+            q = QueueService(session)
+            if q.is_queue_full(story.id, config.max_queue_size):
                 await message.answer(M.QUEUE_LIMIT_REACHED)
                 return
 
             # 5) Добавим пользователя
-            q = QueueService(session)
             try:
                 q.add_user_to_story_queue(story_id=story.id, user_id=user.id)
                 session.flush()
                 # Повторная проверка лимита на случай гонки
-                post_count = int(session.execute(count_stmt).scalar_one() or 0)
-                if post_count > limit:
+                if q.get_queue_count(story.id) > config.max_queue_size:
                     # Откатываем добавление и сообщаем о лимите
                     q.remove_user_from_story_queue(story_id=story.id, user_id=user.id)
                     session.flush()

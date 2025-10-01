@@ -58,9 +58,11 @@ class GroupService:
 
         chat_id = int(group.telegram_id)
 
-        # Проверка прав: бот должен быть админом или владельцем, чтобы гарантировать постинг
+        # Проверка прав: бот должен быть админом или владельцем,
+        # чтобы гарантировать постинг
         if not await self._bot_can_post(chat_id):
-            # Не бросаем исключение, чтобы не ломать UX; владелец группы увидит отсутствие публикаций
+            # Не бросаем исключение, чтобы не ломать UX;
+            # владелец группы увидит отсутствие публикаций
             return
 
         round_num = max(1, int(story.rounds_completed))
@@ -80,15 +82,11 @@ class GroupService:
 
         # Публикация
         try:
-            # Проверим размер очереди, чтобы скрыть кнопку «Вступить», если лимит достигнут
-            from sqlalchemy import select, func
-            from src.models.queue import QueueEntry
-
-            count_stmt = select(func.count(QueueEntry.id)).where(
-                QueueEntry.story_id == story.id
+            # Проверим размер очереди,
+            # чтобы скрыть кнопку «Вступить», если лимит достигнут
+            join_enabled = not self._queue.is_queue_full(
+                story.id, self._config.max_queue_size
             )
-            current_count = int(self._session.execute(count_stmt).scalar_one() or 0)
-            join_enabled = current_count < int(self._config.max_queue_size)
 
             # Скрыть возможную Reply‑клавиатуру у всех участников
             try:
@@ -161,7 +159,8 @@ class GroupService:
     async def _bot_can_post(self, chat_id: int) -> bool:
         """Проверить, что бот может публиковать в чате.
 
-        Для супергрупп/групп достаточно быть админом/владельцем или иметь право отправки сообщений.
+        Для супергрупп/групп достаточно быть админом/владельцем
+        или иметь право отправки сообщений.
         """
 
         try:
@@ -172,8 +171,9 @@ class GroupService:
 
         if isinstance(member, (ChatMemberAdministrator, ChatMemberOwner)):
             return True
-        # Если не админ — в большинстве случаев бот всё равно может писать, если не ограничен
-        # Попробуем отправить служебное «ping» с удалением? Избегаем побочных эффектов: возвращаем True и поручаем send_message обработать ошибки.
+        # Если не админ — в большинстве случаев бот всё равно может писать,
+        # если не ограничен. Избегаем побочных эффектов:
+        # возвращаем True и поручаем send_message обработать ошибки.
         return True
 
     async def ensure_read_only_group(self, *, chat_id: int) -> bool:

@@ -5,45 +5,16 @@
 
 from __future__ import annotations
 
-from typing import Optional, cast
-
 from aiogram import Router
 from aiogram.filters import Command
 from aiogram.enums import ChatType
-from aiogram.types import Message, User as TgUser
+from aiogram.types import Message
 from aiogram import F
 from sqlalchemy.orm import Session, sessionmaker
 
 from src.config import Config
-from src.models.user import User
 from src.services.keyboards import kb_private_main_menu
-
-
-def _get_or_create_user(session: Session, tg: TgUser) -> User:
-    """Найти или создать пользователя по Telegram ID.
-
-    Обновляет username/first_name/last_name при наличии.
-    """
-
-    user = cast(
-        Optional[User], session.query(User).filter(User.telegram_id == tg.id).first()
-    )
-    if user is None:
-        user = User(
-            telegram_id=tg.id,
-            username=tg.username,
-            first_name=tg.first_name,
-            last_name=tg.last_name,
-        )
-        session.add(user)
-        session.flush()
-    else:
-        # мягкое обновление профиля
-        user.username = tg.username
-        user.first_name = tg.first_name
-        user.last_name = tg.last_name
-        session.flush()
-    return user
+from src.services.utils import get_or_create_user
 
 
 def get_router(session_factory: sessionmaker[Session], config: Config) -> Router:
@@ -66,7 +37,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             tg = message.from_user
             if tg is None:
                 return
-            _get_or_create_user(session, tg)
+            get_or_create_user(session, tg, update_profile=True)
             session.flush()
             session.commit()
         finally:

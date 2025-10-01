@@ -25,14 +25,6 @@ from src.middlewares.chat_type import ChatTypeMiddleware
 from src.filters.is_admin import IsChatAdmin
 
 
-async def _is_chat_admin(message: Message) -> bool:
-    if message.chat is None or message.from_user is None:
-        return False
-    member = await message.bot.get_chat_member(message.chat.id, message.from_user.id)
-    status = getattr(member, "status", None)
-    return status in {ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.CREATOR}
-
-
 def get_router(session_factory: sessionmaker[Session], config: Config) -> Router:
     """Создать и вернуть router для команды /skip."""
 

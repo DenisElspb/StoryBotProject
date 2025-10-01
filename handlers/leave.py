@@ -13,10 +13,10 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from src.config import Config
 from src.models.queue import QueueEntry
-from src.models.user import User
 from src.services.queue_service import QueueService
 from src.services.messages import M
 from src.services.keyboards import kb_private_main_menu
+from src.services.utils import get_user
 
 
 def get_router(session_factory: sessionmaker[Session], config: Config) -> Router:
@@ -38,7 +38,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             if tg_user is None:
                 return
 
-            user = session.query(User).filter(User.telegram_id == tg_user.id).first()
+            user = get_user(session, tg_user.id)
             if user is None:
                 await message.answer("Сначала используйте /start.")
                 return

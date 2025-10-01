@@ -56,6 +56,32 @@ class QueueService:
         stmt = select(QueueEntry.id).where(QueueEntry.user_id == user_id).limit(1)
         return self._session.execute(stmt).scalar_one_or_none() is not None
 
+    def get_queue_count(self, story_id: int) -> int:
+        """Получить текущее количество участников в очереди истории.
+
+        Централизованный метод для устранения дублирования запросов count.
+
+        Args:
+            story_id: ID истории
+
+        Returns:
+            int: Количество участников в очереди
+        """
+        stmt = select(func.count(QueueEntry.id)).where(QueueEntry.story_id == story_id)
+        return int(self._session.execute(stmt).scalar_one() or 0)
+
+    def is_queue_full(self, story_id: int, max_size: int) -> bool:
+        """Проверить, достигнут ли лимит размера очереди.
+
+        Args:
+            story_id: ID истории
+            max_size: Максимальный размер очереди
+
+        Returns:
+            bool: True если очередь полная, False иначе
+        """
+        return self.get_queue_count(story_id) >= max_size
+
     # --------------------------- Добавление ------------------------
     def add_user_to_story_queue(self, story_id: int, user_id: int) -> QueueEntry:
         """Добавить пользователя в конец очереди истории с ограничениями MVP.

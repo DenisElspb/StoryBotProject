@@ -14,8 +14,11 @@ from aiogram.types import Message
 from sqlalchemy.orm import Session, sessionmaker
 
 from src.config import Config
-from src.models.group import Group
-from src.services.utils import find_active_story_by_group, find_active_story_by_user
+from src.services.utils import (
+    find_active_story_by_group,
+    find_active_story_by_user,
+    get_or_create_group,
+)
 from src.services.messages import M
 from src.services.keyboards import kb_group_genres
 from src.services.genre_service import GenreManager
@@ -60,13 +63,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             # 1) Зафиксировать/создать запись группы
             tg_group_id = int(message.chat.id)
             tg_group_title = (message.chat.title or "Группа").strip()
-            group = (
-                session.query(Group).filter(Group.telegram_id == tg_group_id).first()
-            )
-            if group is None:
-                group = Group(telegram_id=tg_group_id, title=tg_group_title)
-                session.add(group)
-                session.flush()
+            get_or_create_group(session, tg_group_id, tg_group_title)
 
             # 2) Проверка: в группе уже есть активная история?
             existing = find_active_story_by_group(session, tg_group_id)
@@ -81,7 +78,8 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 if user_active_story is not None:
                     await message.answer(
                         (
-                            "❌ В MVP вы можете участвовать только в одной истории одновременно.\n"
+                            "❌ В MVP вы можете участвовать только "
+                            "в одной истории одновременно.\n"
                             "Сначала завершите текущую историю или выйдите из неё."
                         )
                     )

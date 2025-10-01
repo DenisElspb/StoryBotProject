@@ -17,24 +17,23 @@ from aiogram.enums import ChatMemberStatus
 from sqlalchemy.orm import Session, sessionmaker
 
 from src.config import Config
-from src.models.user import User
 from src.models.queue import QueueEntry
 from src.services.queue_service import QueueService, QueueConstraintError
 from src.services.story_service import StoryService
 from src.services.utils import (
     find_active_story_by_user,
     find_active_story_by_group,
+    find_active_story_with_queue_by_group,
     progress_stage_from_rounds,
 )
 from src.services.messages import M
 from src.models.enums import StepType
 from src.models.step import Step
-from sqlalchemy import select, func
+from sqlalchemy import select
 from src.services.genre_service import GenreManager
 from src.services.keyboards import kb_group_system, kb_group_genres
 from src.models.group import Group
-
-# from src.services.group_service import GroupService
+from src.services.utils import get_or_create_user, get_user, get_or_create_group
 
 
 logger = logging.getLogger(__name__)
@@ -68,16 +67,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 return
 
             # Найти/создать пользователя
-            user = session.query(User).filter(User.telegram_id == tg.id).first()
-            if user is None:
-                user = User(
-                    telegram_id=tg.id,
-                    username=tg.username,
-                    first_name=tg.first_name,
-                    last_name=tg.last_name,
-                )
-                session.add(user)
-                session.flush()
+            user = get_or_create_user(session, tg)
 
             # Проверка: не состоит ли уже в этой истории
             exists_stmt = select(QueueEntry.id).where(
@@ -89,13 +79,9 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 await call.answer()
                 return
 
-            # Лимит размера очереди (используем такой же подход, как в /join)
-            count_stmt = select(func.count(QueueEntry.id)).where(
-                QueueEntry.story_id == story_id
-            )
-            current_count = int(session.execute(count_stmt).scalar_one() or 0)
-            limit = config.max_queue_size
-            if current_count >= limit:
+            # Лимит размера очереди
+            q = QueueService(session)
+            if q.is_queue_full(story_id, config.max_queue_size):
                 await call.message.answer(M.QUEUE_LIMIT_REACHED)
                 await call.answer()
                 return
@@ -147,17 +133,9 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             # 1) Зафиксировать/создать запись группы
             tg_group_id = int(call.message.chat.id)
             tg_group_title = (call.message.chat.title or "Группа").strip()
-            group = (
-                session.query(Group).filter(Group.telegram_id == tg_group_id).first()
-            )
-            if group is None:
-                group = Group(telegram_id=tg_group_id, title=tg_group_title)
-                session.add(group)
-                session.flush()
+            get_or_create_group(session, tg_group_id, tg_group_title)
 
             # 2) Проверка: в группе уже есть активная история?
-            from src.services.utils import find_active_story_by_group
-
             existing = find_active_story_by_group(session, tg_group_id)
             if existing is not None:
                 await call.answer("Уже есть активная история", show_alert=True)
@@ -210,10 +188,6 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
         session = session_factory()
         try:
-            from src.services.utils import find_active_story_with_queue_by_group
-
-            # локальный импорт не используется — удалён
-
             tg_group_id = int(call.message.chat.id)
             story = find_active_story_with_queue_by_group(session, tg_group_id)
             if story is None:
@@ -282,9 +256,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 except Exception:
                     group_title = "Группа"
 
-                group = Group(telegram_id=group_id, title=group_title)
-                session.add(group)
-                session.flush()
+                group = get_or_create_group(session, group_id, group_title)
 
             # Повторное создание истории недопустимо
             # На практике проверим активную историю утилитой
@@ -297,16 +269,16 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             tg_user = call.from_user
             if tg_user is not None:
                 user_active_story = find_active_story_by_user(session, tg_user.id)
-            if user_active_story is not None:
-                await call.answer(
-                    (
-                        "❌ В MVP вы можете участвовать только "
-                        "в одной истории одновременно.\n"
-                        "Сначала завершите текущую историю или выйдите из неё."
-                    ),
-                    show_alert=True,
-                )
-                return
+                if user_active_story is not None:
+                    await call.answer(
+                        (
+                            "❌ В MVP вы можете участвовать только "
+                            "в одной истории одновременно.\n"
+                            "Сначала завершите текущую историю или выйдите из неё."
+                        ),
+                        show_alert=True,
+                    )
+                    return
 
             # Заголовок
             genre_ru = gm.get(genre_name).display_name_ru()
@@ -320,16 +292,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             # Автодобавление инициатора в очередь (если есть человек)
             tg = call.from_user
             if tg is not None:
-                user = session.query(User).filter(User.telegram_id == tg.id).first()
-                if user is None:
-                    user = User(
-                        telegram_id=tg.id,
-                        username=tg.username,
-                        first_name=tg.first_name,
-                        last_name=tg.last_name,
-                    )
-                    session.add(user)
-                    session.flush()
+                user = get_or_create_user(session, tg)
                 q = QueueService(session)
                 try:
                     q.add_user_to_story_queue(story_id=story.id, user_id=user.id)
@@ -360,14 +323,8 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             )
 
             # Определим, можно ли ещё вступать (очередь < лимита)
-            from sqlalchemy import select, func
-            from src.models.queue import QueueEntry
-
-            count_stmt = select(func.count(QueueEntry.id)).where(
-                QueueEntry.story_id == story.id
-            )
-            current_count = int(session.execute(count_stmt).scalar_one() or 0)
-            join_enabled = current_count < int(config.max_queue_size)
+            q = QueueService(session)
+            join_enabled = not q.is_queue_full(story.id, config.max_queue_size)
 
             # Скрыть Reply‑клавиатуру на исходном сообщении и показать системную панель
             try:
@@ -400,7 +357,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             if tg is None:
                 await call.answer()
                 return
-            user = session.query(User).filter(User.telegram_id == tg.id).first()
+            user = get_user(session, tg.id)
             if user is None:
                 await call.message.answer(M.START_FIRST)
                 await call.answer()
@@ -432,7 +389,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             if tg is None:
                 await call.answer()
                 return
-            user = session.query(User).filter(User.telegram_id == tg.id).first()
+            user = get_user(session, tg.id)
             if user is None:
                 await call.message.answer(M.START_FIRST)
                 await call.answer()
@@ -464,7 +421,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             if tg is None:
                 await call.answer()
                 return
-            user = session.query(User).filter(User.telegram_id == tg.id).first()
+            user = get_user(session, tg.id)
             if user is None:
                 await call.message.answer(M.START_FIRST)
                 await call.answer()
@@ -496,7 +453,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             if tg is None:
                 await call.answer()
                 return
-            user = session.query(User).filter(User.telegram_id == tg.id).first()
+            user = get_user(session, tg.id)
             if user is None:
                 await call.message.answer(M.START_FIRST)
                 await call.answer()
@@ -529,7 +486,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             if tg is None:
                 await call.answer()
                 return
-            user = session.query(User).filter(User.telegram_id == tg.id).first()
+            user = get_user(session, tg.id)
             if user is None:
                 await call.message.answer(M.START_FIRST)
                 await call.answer()
@@ -565,7 +522,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             if tg is None:
                 await call.answer()
                 return
-            user = session.query(User).filter(User.telegram_id == tg.id).first()
+            user = get_user(session, tg.id)
             if user is None:
                 await call.message.answer("Сначала используйте /start.")
                 await call.answer()
