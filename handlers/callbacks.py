@@ -222,7 +222,6 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 return
 
             q = QueueService(session)
-            s = StoryService(session)
             entries = q.list_story_queue(story.id)
             if not entries:
                 await call.message.answer(M.ACTIVE_STORY_NOT_FOUND)
@@ -236,7 +235,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             head = entries[0]
             q.register_skip(story_id=story.id, user_id=head.user_id)
             q.move_first_to_end(story.id)
-            s.recalc_progress(story.id)
+            # recalc_progress не вызываем: пропуск не добавляет AI_CONTINUATION шаг
             session.flush()
             session.commit()
             await call.message.answer("Текущий игрок пропущен. Очередь обновлена.")
@@ -298,15 +297,16 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             tg_user = call.from_user
             if tg_user is not None:
                 user_active_story = find_active_story_by_user(session, tg_user.id)
-                if user_active_story is not None:
-                    await call.answer(
-                        (
-                            "❌ В MVP вы можете участвовать только в одной истории одновременно.\n"
-                            "Сначала завершите текущую историю или выйдите из неё."
-                        ),
-                        show_alert=True,
-                    )
-                    return
+            if user_active_story is not None:
+                await call.answer(
+                    (
+                        "❌ В MVP вы можете участвовать только "
+                        "в одной истории одновременно.\n"
+                        "Сначала завершите текущую историю или выйдите из неё."
+                    ),
+                    show_alert=True,
+                )
+                return
 
             # Заголовок
             genre_ru = gm.get(genre_name).display_name_ru()
@@ -339,7 +339,8 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             session.commit()
 
             # Информация о жанре и дальнейшие инструкции
-            # Оценка примерного объёма всей истории: (мин–макс слов сцены) * (мин–макс раундов)
+            # Оценка объёма истории:
+            # (мин–макс слов сцены) * (мин–макс раундов)
             scene_range = gm.scene_length_word_range(gm.get(genre_name).scene_length)
             scene_min = scene_range.get("min", 300)
             scene_max = scene_range.get("max", 500)

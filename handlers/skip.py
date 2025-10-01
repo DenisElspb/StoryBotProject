@@ -15,7 +15,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from src.config import Config
 from src.services.queue_service import QueueService
-from src.services.story_service import StoryService
 from src.models.user import User
 from src.services.utils import (
     find_active_story_with_queue_by_group,
@@ -69,7 +68,6 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 return
 
             q = QueueService(session)
-            s = StoryService(session)
 
             # Проверяем размер очереди:
             # если один участник — пропуск не имеет смысла
@@ -135,7 +133,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             # Регистрируем пропуск и вращаем
             q.register_skip(story_id=story.id, user_id=head.user_id)
             q.move_first_to_end(story.id)
-            s.recalc_progress(story.id)  # прогресс не изменится, но корректно вызывать
+            # recalc_progress не вызываем: пропуск не добавляет AI_CONTINUATION шаг
             session.flush()
             session.commit()
 
