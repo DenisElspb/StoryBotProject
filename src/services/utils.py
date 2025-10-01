@@ -167,9 +167,7 @@ def find_active_story_id_for_user(session: Session, user_id: int) -> Optional[in
 
 
 def progress_stage_from_rounds(rounds_completed: int, *, max_rounds: int = 10) -> str:
-    if rounds_completed <= 0:
-        return "завязка"
-    if 1 <= rounds_completed <= 2:
+    if rounds_completed <= 2:
         return "завязка"
     if 3 <= rounds_completed <= 5:
         return "развитие"
