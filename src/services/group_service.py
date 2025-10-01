@@ -78,6 +78,7 @@ class GroupService:
             stage_emoji=stage_emoji,
             author_display=author_display,
             next_player_display=next_player_display,
+            stage=stage,
         )
 
         # Публикация
@@ -245,6 +246,7 @@ class GroupService:
         stage_emoji: str,
         author_display: str,
         next_player_display: Optional[str],
+        stage: str,
     ) -> str:
         # Заголовок и разделители
         header = (
@@ -257,7 +259,8 @@ class GroupService:
         else:
             body = f"📚 Продолжение истории:\n{public_text.strip()}\n"
         signature = f"\n🔗 Основано на идее от {author_display}"
+        stage_info = f"\n\n📊 Текущая стадия истории: {stage.title()}"
         footer = (
             f"\n\n🎯 Сейчас ход: {next_player_display}" if next_player_display else ""
         )
-        return header + sep + body + signature + footer
+        return header + sep + body + signature + stage_info + footer
