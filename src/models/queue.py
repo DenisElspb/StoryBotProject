@@ -34,6 +34,10 @@ class QueueEntry(TimestampMixin, Base):
     story_id: Mapped[int] = mapped_column(ForeignKey("stories.id"), index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     position: Mapped[int] = mapped_column(Integer, index=True)
+    # Счетчик подряд пропущенных ходов (для автоисключения после 3 пропусков)
+    consecutive_skips: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0"
+    )
 
     story: Mapped["Story"] = relationship(back_populates="queue_entries")
     user: Mapped["User"] = relationship(back_populates="queue_entries")

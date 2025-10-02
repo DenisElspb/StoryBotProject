@@ -20,6 +20,8 @@ from src.config import Config
 from src.models.enums import StoryStatus
 from src.models.user import User
 from src.services.ai.factory import build_ai_service
+from src.services.ai.base import AIProviderError
+from src.services.ai.content_filter import ContentPolicyError
 from src.services.game_engine import GameEngine, TurnContext
 from src.services.queue_service import QueueService
 from src.services.story_service import StoryService
@@ -136,15 +138,30 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 nonlocal rotated_flag
                 rotated_flag = True
 
-            engine.process_turn(
-                ctx=ctx,
-                idea_text=idea_text,
-                ai=ai,
-                publish_public_text=publish_public_text,
-                notify_user=notify_user,
-                on_queue_rotated=on_queue_rotated_cb,
-            )
-            session.commit()
+            try:
+                engine.process_turn(
+                    ctx=ctx,
+                    idea_text=idea_text,
+                    ai=ai,
+                    publish_public_text=publish_public_text,
+                    notify_user=notify_user,
+                    on_queue_rotated=on_queue_rotated_cb,
+                )
+                session.commit()
+            except ContentPolicyError as e:
+                # Идея нарушает контент-политику
+                await message.answer(
+                    f"❌ Идея отклонена модерацией: {str(e)}\n\n"
+                    "Пожалуйста, отправьте другую идею, которая соответствует правилам."
+                )
+                return
+            except AIProviderError as e:
+                # Проблема с API провайдера ИИ
+                await message.answer(
+                    f"⚠️ Временная проблема с сервисом ИИ: {str(e)}\n\n"
+                    "Попробуйте отправить идею через несколько минут."
+                )
+                return
 
             # Публикация в группу (после успешного коммита)
             if publish_args:

@@ -2,13 +2,12 @@
 
 Ограничения MVP:
 - Один пользователь не может состоять более чем в одной активной истории одновременно.
-- Учёт пропусков ведётся в оперативной памяти процесса (эпhemeral). Для
-  production потребуется персистентное хранилище.
+- Учёт пропусков хранится в БД в поле consecutive_skips.
 """
 
 from __future__ import annotations
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Tuple, cast
+from typing import List, Optional, cast
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -26,8 +25,6 @@ class QueueConstraintError(Exception):
 class QueueService:
     def __init__(self, session: Session) -> None:
         self._session = session
-        # Ключ: (story_id, user_id) → количество подряд пропущенных ходов
-        self._consecutive_skips: Dict[Tuple[int, int], int] = {}
 
     # --------------------------- Чтение ----------------------------
     def list_story_queue(self, story_id: int) -> List[QueueEntry]:
@@ -134,9 +131,6 @@ class QueueService:
         # Сдвигаем позиции выше удалённой на -1
         self._compact_positions_after_removal(story_id=story_id)
 
-        # Сбрасываем счётчик пропусков для пользователя
-        self._consecutive_skips.pop((story_id, user_id), None)
-
         # Если очередь опустела — удаляем историю целиком (каскадно)
         remaining_count_stmt = select(func.count(QueueEntry.id)).where(
             QueueEntry.story_id == story_id
@@ -207,25 +201,37 @@ class QueueService:
 
     # --------------------- Учёт пропусков (MVP) --------------------
     def register_skip(self, story_id: int, user_id: int) -> int:
-        """Зарегистрировать пропуск хода пользователем. Возвращает текущее значение.
+        """Зарегистрировать пропуск хода. Возвращает текущее значение.
 
-        В MVP счётчик хранится в памяти процесса. При достижении 3 пропусков подряд
-        пользователь удаляется из очереди автоматически.
+        Счётчик хранится в БД в поле consecutive_skips.
+        При достижении 3 пропусков подряд пользователь удаляется автоматически.
         """
-        key = (story_id, user_id)
-        new_value = self._consecutive_skips.get(key, 0) + 1
-        self._consecutive_skips[key] = new_value
+        stmt = select(QueueEntry).where(
+            (QueueEntry.story_id == story_id) & (QueueEntry.user_id == user_id)
+        )
+        entry = self._session.scalars(stmt).first()
+        if entry is None:
+            return 0
+
+        entry.consecutive_skips += 1
+        new_value: int = int(entry.consecutive_skips)
+        self._session.flush()
 
         if new_value >= 3:
             # автоисключение
             self.remove_user_from_story_queue(story_id=story_id, user_id=user_id)
-            self._consecutive_skips.pop(key, None)
             # remove_user... уже инвалидирует кэш
         return new_value
 
     def reset_skip_counter(self, story_id: int, user_id: int) -> None:
         """Сбросить счётчик пропусков (например, после успешного хода)."""
-        self._consecutive_skips.pop((story_id, user_id), None)
+        stmt = select(QueueEntry).where(
+            (QueueEntry.story_id == story_id) & (QueueEntry.user_id == user_id)
+        )
+        entry = self._session.scalars(stmt).first()
+        if entry is not None:
+            entry.consecutive_skips = 0
+            self._session.flush()
         # На всякий случай инвалидируем (на ход влияет косвенно)
         invalidate_next_player_display(story_id)
 
