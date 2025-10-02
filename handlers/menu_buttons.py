@@ -110,7 +110,9 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 return
             s = StoryService(session)
             story = s.get_by_id(entry.story_id)
-            stage = progress_stage_from_rounds(story.rounds_completed)
+            stage = progress_stage_from_rounds(
+                story.rounds_completed, max_rounds=config.max_rounds_per_story
+            )
             await message.answer(
                 f"Прогресс: {stage}", reply_markup=kb_private_main_menu()
             )

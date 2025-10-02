@@ -75,7 +75,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 else:
                     parts = [tg.first_name or "", tg.last_name or ""]
                     display = " ".join(p for p in parts if p).strip() or "игрок"
-                return f'<a href="tg://user?id={tg.id}">{display}</a>'
+                return f'<a href="tg://user?id={tg.id}">{display}</a>'  # noqa: E231
 
             # Найти/создать пользователя
             user = get_or_create_user(session, tg)
@@ -113,9 +113,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             # Личное уведомление о вступлении и чей сейчас ход (если уже его)
             try:
                 pcs = PrivateChatService(session=session, bot=call.bot, config=config)
-                delivered = await pcs.notify_joined(
-                    user_id=user.id, story_id=story_id
-                )
+                delivered = await pcs.notify_joined(user_id=user.id, story_id=story_id)
                 # Если личка закрыта — мягкий фоллбэк в текущем чате
                 if not delivered:
                     await call.message.answer(
@@ -500,7 +498,9 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 return
             s = StoryService(session)
             story = s.get_by_id(entry.story_id)
-            stage = progress_stage_from_rounds(story.rounds_completed)
+            stage = progress_stage_from_rounds(
+                story.rounds_completed, max_rounds=config.max_rounds_per_story
+            )
             await call.message.answer(f"Прогресс: {stage}")
         finally:
             session.close()

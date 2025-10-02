@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from src.models.queue import QueueEntry
 from src.models.story import Story
+from src.services.utils import invalidate_next_player_display
 
 
 class QueueConstraintError(Exception):
@@ -110,6 +111,8 @@ class QueueService:
             )
             raise QueueConstraintError(err) from exc
 
+        # Инвалидируем кэш текущего игрока — состав очереди изменился
+        invalidate_next_player_display(story_id)
         return entry
 
     # --------------------------- Удаление --------------------------
@@ -144,6 +147,8 @@ class QueueService:
             if story is not None:
                 self._session.delete(story)
                 self._session.flush()
+        # Инвалидируем кэш текущего игрока — состав очереди изменился
+        invalidate_next_player_display(story_id)
         return True
 
     # --------------------------- Ротация ---------------------------
@@ -163,6 +168,8 @@ class QueueService:
             if entry.position != index:
                 entry.position = index
         self._session.flush()
+        # Инвалидируем кэш текущего игрока — ротация
+        invalidate_next_player_display(story_id)
         return first
 
     # -------------------------- Таймауты ---------------------------
@@ -213,11 +220,14 @@ class QueueService:
             # автоисключение
             self.remove_user_from_story_queue(story_id=story_id, user_id=user_id)
             self._consecutive_skips.pop(key, None)
+            # remove_user... уже инвалидирует кэш
         return new_value
 
     def reset_skip_counter(self, story_id: int, user_id: int) -> None:
         """Сбросить счётчик пропусков (например, после успешного хода)."""
         self._consecutive_skips.pop((story_id, user_id), None)
+        # На всякий случай инвалидируем (на ход влияет косвенно)
+        invalidate_next_player_display(story_id)
 
     # --------------------------- Утилиты ---------------------------
     def _next_position(self, story_id: int) -> int:

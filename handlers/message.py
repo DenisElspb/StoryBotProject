@@ -86,7 +86,9 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 pass
 
             # Стадия прогресса по rounds_completed
-            progress_stage = progress_stage_from_rounds(story.rounds_completed)
+            progress_stage = progress_stage_from_rounds(
+                story.rounds_completed, max_rounds=config.max_rounds_per_story
+            )
             ctx = TurnContext(
                 story_id=story.id,
                 current_user_id=user.id,
@@ -121,6 +123,13 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 await message.answer(M.EMPTY_IDEA_TEXT)
                 return
 
+            # Перед обработкой хода перечитываем историю из БД,
+            # чтобы учесть возможное завершение другим игроком
+            fresh_story = stories.get_by_id(story.id)
+            if fresh_story.status != StoryStatus.ACTIVE:
+                await message.answer(M.INACTIVE_STORY)
+                return
+
             # Выполняем ход и коммитим изменения явно,
             # чтобы избежать конфликтов транзакций
             def on_queue_rotated_cb(sid: int) -> None:
@@ -150,9 +159,10 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 updated = stories.get_by_id(story.id)
                 if updated.rounds_completed >= config.max_rounds_per_story:
                     stories.complete_story(updated.id)
-                    session.flush()
+                    session.commit()  # Немедленно фиксируем завершение в БД
                     await gs.publish_final_message(story_id=updated.id)
-                    # После финала — разрешить участникам писать в группу (снять read-only)
+                    # После финала — разрешить участникам писать в группу
+                    # (снять read-only)
                     try:
                         grp = updated.group
                         if grp and grp.telegram_id:

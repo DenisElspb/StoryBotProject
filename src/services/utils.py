@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Optional, cast, TYPE_CHECKING
+from time import monotonic
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -12,6 +13,44 @@ from src.models.user import User
 
 if TYPE_CHECKING:
     from aiogram.types import User as TgUser
+
+
+class SimpleTTLCache:
+    """Простой in-memory TTL-кэш для недорогих вычислений (MVP).
+
+    Назначение п.6.3: кэшировать лёгкое состояние (например, текущего игрока)
+    для снижения количества одинаковых SQL-запросов при массовых публикациях.
+    """
+
+    def __init__(self) -> None:
+        self._store: dict[str, tuple[float, object]] = {}
+
+    def get(self, key: str) -> Optional[object]:
+        item = self._store.get(key)
+        if not item:
+            return None
+        exp_ts, value = item
+        if monotonic() > exp_ts:
+            # TTL истёк — удаляем и возвращаем None
+            self._store.pop(key, None)
+            return None
+        return cast(Optional[object], value)
+
+    def set(self, key: str, value: object, *, ttl_seconds: float) -> None:
+        self._store[key] = (monotonic() + ttl_seconds, value)
+
+
+# Глобальный кэш для лёгких значений (MVP). Можно заменить на Redis.
+light_ttl_cache = SimpleTTLCache()
+
+
+def invalidate_next_player_display(story_id: int) -> None:
+    """Инвалидировать кэш отображения текущего игрока для истории.
+
+    Используется для немедленного обновления после изменений очереди.
+    """
+    # TTL=0 приведёт к немедленному истечению и очистке при следующем get
+    light_ttl_cache.set(f"next_player_display: {story_id}", "", ttl_seconds=0)
 
 
 def get_or_create_user(
@@ -31,7 +70,9 @@ def get_or_create_user(
     Returns:
         User: Найденный или созданный пользователь
     """
-    user = session.query(User).filter(User.telegram_id == tg_user.id).first()
+    user: Optional[User] = (
+        session.query(User).filter(User.telegram_id == tg_user.id).first()
+    )
     if user is None:
         user = User(
             telegram_id=tg_user.id,
@@ -74,7 +115,9 @@ def get_or_create_group(
     Returns:
         Group: Найденная или созданная группа
     """
-    group = session.query(Group).filter(Group.telegram_id == tg_group_id).first()
+    group: Optional[Group] = (
+        session.query(Group).filter(Group.telegram_id == tg_group_id).first()
+    )
     if group is None:
         group = Group(telegram_id=tg_group_id, title=tg_group_title)
         session.add(group)
@@ -173,6 +216,8 @@ def progress_stage_from_rounds(rounds_completed: int, *, max_rounds: int = 10) -
         return "развитие"
     if 6 <= rounds_completed <= 7:
         return "кульминация"
+    if 8 <= rounds_completed < max_rounds:
+        return "завершение"
     if rounds_completed >= max_rounds:
         return "завершение"
     return "развитие"

@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from typing import Optional
+import logging
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
@@ -27,7 +28,7 @@ from src.models.story import Story
 from src.models.user import User
 from src.services.keyboards import kb_group_system
 from src.services.queue_service import QueueService
-from src.services.utils import progress_stage_from_rounds
+from src.services.utils import progress_stage_from_rounds, light_ttl_cache
 
 
 class GroupService:
@@ -42,6 +43,7 @@ class GroupService:
         self._bot = bot
         self._config = config
         self._queue = QueueService(session)
+        self._log = logging.getLogger(__name__)
 
     # ----------------------------- Публичное API -----------------------------
     async def publish_public_scene(
@@ -66,7 +68,9 @@ class GroupService:
             return
 
         round_num = max(1, int(story.rounds_completed))
-        stage = progress_stage_from_rounds(story.rounds_completed)
+        stage = progress_stage_from_rounds(
+            story.rounds_completed, max_rounds=self._config.max_rounds_per_story
+        )
         stage_emoji = self._stage_to_emoji(stage)
         author_display = self._user_display(author_user_id)
         next_player_display = self._next_player_display(story_id)
@@ -108,8 +112,14 @@ class GroupService:
                     join_enabled=join_enabled,
                 ),
             )
-        except TelegramBadRequest:
-            # Игнорируем единичные ошибки отправки (например, бот удалён из группы)
+        except (TelegramBadRequest, TelegramForbiddenError) as exc:
+            # Логируем и игнорируем единичные ошибки отправки (нет прав/удалён)
+            self._log.warning(
+                "Group publish failed chat_id=%s story_id=%s: %s",
+                chat_id,
+                story.id,
+                exc,
+            )
             return
 
     async def publish_final_message(self, *, story_id: int) -> None:
@@ -129,7 +139,13 @@ class GroupService:
         text = f"📘 История завершена: <b>{story.title}</b>"
         try:
             await self._bot.send_message(chat_id, text)
-        except TelegramBadRequest:
+        except (TelegramBadRequest, TelegramForbiddenError) as exc:
+            self._log.warning(
+                "Final message publish failed chat_id=%s story_id=%s: %s",
+                chat_id,
+                story.id,
+                exc,
+            )
             return
 
         # После завершения истории — показать панель с кнопкой «Новая история»
@@ -144,7 +160,13 @@ class GroupService:
                     join_enabled=True,
                 ),
             )
-        except TelegramBadRequest:
+        except (TelegramBadRequest, TelegramForbiddenError) as exc:
+            self._log.warning(
+                "Final panel publish failed chat_id=%s story_id=%s: %s",
+                chat_id,
+                story.id,
+                exc,
+            )
             return
 
     # ----------------------------- Вспомогательное ---------------------------
@@ -248,10 +270,19 @@ class GroupService:
         return name or "игрок"
 
     def _next_player_display(self, story_id: int) -> Optional[str]:
+        # Небольшой TTL-кэш, чтобы не делать одинаковые запросы подряд
+        cache_key = f"next_player_display: {story_id}"
+        cached = light_ttl_cache.get(cache_key)
+        if isinstance(cached, str):
+            return cached or None
+
         head = self._queue.get_current_player(story_id)
         if head is None:
+            light_ttl_cache.set(cache_key, "", ttl_seconds=5.0)
             return None
-        return self._user_display(head.user_id)
+        display = self._user_display(head.user_id)
+        light_ttl_cache.set(cache_key, display, ttl_seconds=5.0)
+        return display
 
     @staticmethod
     def _stage_to_emoji(stage: str) -> str:
@@ -278,15 +309,13 @@ class GroupService:
         stage: str,
     ) -> str:
         # Заголовок и разделители
-        header = (
-            f"{stage_emoji} Раунд {round_num} • <b>{story_title}</b>\n"  # noqa: E501
-        )
+        header = f"{stage_emoji} Раунд {round_num} • <b>{story_title}</b>\n"
         sep = "\n──────────\n"
         if round_num == 1:
             # Для первой публикации не пишем «Продолжение истории»
             body = f"{public_text.strip()}\n"
         else:
-            body = f"📚 Продолжение истории:\n{public_text.strip()}\n"
+            body = f"📚 Продолжение истории: \n{public_text.strip()}\n"
         signature = f"\n🔗 Основано на идее от {author_display}"
         stage_info = f"\n\n📊 Текущая стадия истории: {stage.title()}"
         footer = (
