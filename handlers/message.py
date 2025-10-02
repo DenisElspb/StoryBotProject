@@ -28,6 +28,7 @@ from src.services.utils import progress_stage_from_rounds, find_active_story_by_
 from src.services.messages import M
 from src.services.debounce import debounce_singleton
 from src.services.group_service import GroupService
+from src.services.private_chat_service import PrivateChatService
 
 
 def get_router(session_factory: sessionmaker[Session], config: Config) -> Router:
@@ -96,6 +97,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
             notifications: list[str] = []
             publish_args: list[tuple[int, str, int]] = []
+            rotated_flag = False
 
             # Дебаунс через сервис (10 секунд)
             user_meta_key = f"last_idea_ts_{user.id}"
@@ -121,12 +123,17 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
             # Выполняем ход и коммитим изменения явно,
             # чтобы избежать конфликтов транзакций
+            def on_queue_rotated_cb(sid: int) -> None:
+                nonlocal rotated_flag
+                rotated_flag = True
+
             engine.process_turn(
                 ctx=ctx,
                 idea_text=idea_text,
                 ai=ai,
                 publish_public_text=publish_public_text,
                 notify_user=notify_user,
+                on_queue_rotated=on_queue_rotated_cb,
             )
             session.commit()
 
@@ -145,6 +152,41 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                     stories.complete_story(updated.id)
                     session.flush()
                     await gs.publish_final_message(story_id=updated.id)
+                    # После финала — разрешить участникам писать в группу (снять read-only)
+                    try:
+                        grp = updated.group
+                        if grp and grp.telegram_id:
+                            await gs.disable_read_only_group(
+                                chat_id=int(grp.telegram_id)
+                            )
+                    except Exception:
+                        # Тихий фоллбэк: отсутствие прав бота не должно ломать UX
+                        pass
+
+            # Уведомим следующего игрока, если очередь перешла к другому пользователю
+            try:
+                # Повторно прочитаем историю и проверим статус
+                post_story = stories.get_by_id(story.id)
+                if post_story.status == StoryStatus.ACTIVE:
+                    head_after = queue.get_current_player(post_story.id)
+                    if head_after is not None and head_after.user_id != user.id:
+                        pcs = PrivateChatService(
+                            session=session, bot=message.bot, config=config
+                        )
+                        await pcs.notify_next_player(story_id=post_story.id)
+            except Exception:
+                # Не блокируем основной поток в случае ошибок уведомления
+                pass
+
+            # Если была таймаутная ротация — уведомим нового текущего игрока
+            if rotated_flag:
+                try:
+                    pcs = PrivateChatService(
+                        session=session, bot=message.bot, config=config
+                    )
+                    await pcs.notify_next_player(story_id=story.id)
+                except Exception:
+                    pass
 
             # Отправим накопленные уведомления (если есть)
             if notifications:

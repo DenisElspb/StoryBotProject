@@ -207,6 +207,35 @@ class GroupService:
         except (TelegramBadRequest, TelegramForbiddenError):
             return False
 
+    async def disable_read_only_group(self, *, chat_id: int) -> bool:
+        """Разрешить участникам писать в группу (снять read-only).
+
+        Безопасный фоллбэк: при отсутствии прав тихо возвращает False.
+        """
+
+        # Проверяем, что бот админ (установка прав требует админки)
+        try:
+            me = await self._bot.get_me()
+            member = await self._bot.get_chat_member(chat_id, me.id)
+            if not isinstance(member, (ChatMemberAdministrator, ChatMemberOwner)):
+                return False
+        except (TelegramBadRequest, TelegramForbiddenError):
+            return False
+
+        try:
+            await self._bot.set_chat_permissions(
+                chat_id,
+                ChatPermissions(
+                    can_send_messages=True,
+                    can_send_polls=True,
+                    can_send_other_messages=True,
+                    can_add_web_page_previews=True,
+                ),
+            )
+            return True
+        except (TelegramBadRequest, TelegramForbiddenError):
+            return False
+
     def _user_display(self, user_id: int) -> str:
         user: Optional[User] = self._session.get(User, user_id)
         if user is None:

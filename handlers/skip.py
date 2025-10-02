@@ -23,6 +23,7 @@ from src.services.utils import (
 from src.services.messages import M
 from src.middlewares.chat_type import ChatTypeMiddleware
 from src.filters.is_admin import IsChatAdmin
+from src.services.private_chat_service import PrivateChatService
 
 
 def get_router(session_factory: sessionmaker[Session], config: Config) -> Router:
@@ -130,19 +131,15 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             session.commit()
 
             await message.answer("Текущий игрок пропущен. Очередь обновлена.")
-            # Уведомим пропущенного игрока в личке (если возможна отправка)
-            skipped_user = session.get(User, head.user_id)
-            if skipped_user and skipped_user.telegram_id:
-                try:
-                    await message.bot.send_message(
-                        skipped_user.telegram_id,
-                        (
-                            "Ваш ход пропущен администратором. "
-                            "Вы перемещены в конец очереди."
-                        ),
-                    )
-                except Exception:
-                    pass
+            # Личные уведомления: только пропущенному и новому текущему
+            try:
+                pcs = PrivateChatService(
+                    session=session, bot=message.bot, config=config
+                )
+                await pcs.notify_skipped(user_id=head.user_id, story_id=story.id)
+                await pcs.notify_next_player(story_id=story.id)
+            except Exception:
+                pass
         except Exception:
             session.rollback()
             raise

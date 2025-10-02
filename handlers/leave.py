@@ -17,6 +17,7 @@ from src.services.queue_service import QueueService
 from src.services.messages import M
 from src.services.keyboards import kb_private_main_menu
 from src.services.utils import get_user
+from src.services.private_chat_service import PrivateChatService
 
 
 def get_router(session_factory: sessionmaker[Session], config: Config) -> Router:
@@ -66,6 +67,14 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                     "Вы вышли из текущей истории.",
                     reply_markup=kb_private_main_menu(),
                 )
+                # Уведомим нового текущего игрока в истории (если остались участники)
+                try:
+                    pcs = PrivateChatService(
+                        session=session, bot=message.bot, config=config
+                    )
+                    await pcs.notify_next_player(story_id=entry.story_id)
+                except Exception:
+                    pass
             else:
                 await message.answer(
                     "Не удалось выйти из истории. Попробуйте позже.",

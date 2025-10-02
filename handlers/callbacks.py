@@ -34,6 +34,8 @@ from src.services.genre_service import GenreManager
 from src.services.keyboards import kb_group_system, kb_group_genres
 from src.models.group import Group
 from src.services.utils import get_or_create_user, get_user, get_or_create_group
+from src.services.group_service import GroupService
+from src.services.private_chat_service import PrivateChatService
 
 
 logger = logging.getLogger(__name__)
@@ -66,6 +68,15 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 await call.answer("Нет данных пользователя", show_alert=True)
                 return
 
+            def _mention_html() -> str:
+                name = tg.username
+                if name:
+                    display = f"@{name}"
+                else:
+                    parts = [tg.first_name or "", tg.last_name or ""]
+                    display = " ".join(p for p in parts if p).strip() or "игрок"
+                return f'<a href="tg://user?id={tg.id}">{display}</a>'
+
             # Найти/создать пользователя
             user = get_or_create_user(session, tg)
 
@@ -75,7 +86,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             )
             exists = session.execute(exists_stmt).scalar_one_or_none() is not None
             if exists:
-                await call.message.answer(M.ALREADY_IN_STORY)
+                await call.message.answer(f"{_mention_html()}: {M.ALREADY_IN_STORY}")
                 await call.answer()
                 return
 
@@ -97,7 +108,26 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 return
 
             session.commit()
-            await call.message.answer(M.ADDED_TO_QUEUE)
+            await call.message.answer(f"{_mention_html()}: {M.ADDED_TO_QUEUE}")
+
+            # Личное уведомление о вступлении и чей сейчас ход (если уже его)
+            try:
+                pcs = PrivateChatService(session=session, bot=call.bot, config=config)
+                delivered = await pcs.notify_joined(
+                    user_id=user.id, story_id=story_id
+                )
+                # Если личка закрыта — мягкий фоллбэк в текущем чате
+                if not delivered:
+                    await call.message.answer(
+                        "ℹ️ Откройте чат с ботом и нажмите /start, "
+                        "чтобы получать личные уведомления."
+                    )
+                # Если пользователь стал текущим (первым), напомним о ходе
+                q_head = q.get_current_player(story_id)
+                if q_head is not None and q_head.user_id == user.id:
+                    await pcs.notify_next_player(story_id=story_id)
+            except Exception:
+                pass
         except Exception:
             session.rollback()
             raise
@@ -213,6 +243,21 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             session.flush()
             session.commit()
             await call.message.answer("Текущий игрок пропущен. Очередь обновлена.")
+
+            # Личные уведомления: пропущенному и новому текущему
+            try:
+                pcs = PrivateChatService(session=session, bot=call.bot, config=config)
+                delivered = await pcs.notify_skipped(
+                    user_id=head.user_id, story_id=story.id
+                )
+                if not delivered:
+                    await call.message.answer(
+                        "ℹ️ Пропущенный игрок не получает личные сообщения. "
+                        "Попросите его нажать /start боту."
+                    )
+                await pcs.notify_next_player(story_id=story.id)
+            except Exception:
+                pass
         except Exception:
             session.rollback()
             raise
@@ -300,6 +345,22 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                     pass
 
             session.commit()
+            # DM инициатору о вступлении и, если он первый — о ходе
+            try:
+                pcs = PrivateChatService(session=session, bot=call.bot, config=config)
+                if tg is not None:
+                    await pcs.notify_joined(user_id=user.id, story_id=story.id)
+                await pcs.notify_next_player(story_id=story.id)
+            except Exception:
+                pass
+
+            # Перевести группу в read-only для участников (MVP п.6.1)
+            try:
+                gs = GroupService(session=session, bot=call.bot, config=config)
+                await gs.ensure_read_only_group(chat_id=group_id)
+            except Exception:
+                # Тихий фоллбэк: отсутствие прав бота не должно ломать UX
+                pass
 
             # Информация о жанре и дальнейшие инструкции
             # Оценка объёма истории:

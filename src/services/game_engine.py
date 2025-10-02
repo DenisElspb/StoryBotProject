@@ -82,6 +82,7 @@ class GameEngine:
         ai: AIService,
         publish_public_text: PublishCallback,
         notify_user: NotifyCallback,
+        on_queue_rotated: Optional[Callable[[int], None]] = None,
     ) -> None:
         """Обработать ход текущего игрока.
 
@@ -110,6 +111,9 @@ class GameEngine:
                 ctx.current_user_id,
                 "Ваш ход пропущен из‑за таймаута, вы перемещены в конец очереди.",
             )
+            # Уведомим следующего игрока через колбэк (будет выполнено в хендлере)
+            if on_queue_rotated is not None:
+                on_queue_rotated(ctx.story_id)
             self._session.flush()
             return
 
