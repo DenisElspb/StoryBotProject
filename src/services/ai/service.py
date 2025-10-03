@@ -31,10 +31,10 @@ class AIService:
         self._logger = logger or logging.getLogger(__name__)
         self._filter = ContentFilter()
 
-        # Генерация: единые параметры MVP
-        self._temperature: float = 0.7
-        self._max_tokens: int = 1000
-        self._top_p: float = 1.0
+        # Дефолтные параметры генерации (на случай, если жанровые не найдены)
+        self._default_temperature: float = 0.7
+        self._default_max_tokens: int = 1000
+        self._default_top_p: float = 1.0
 
     # ------------------------- Публичные методы -------------------------
     def generate_scene_text(
@@ -59,11 +59,14 @@ class AIService:
             progress=ProgressState(stage=progress_stage),
         )
 
+        # Получаем жанровые параметры AI
+        genre_settings = self._prompt_builder.get_genre_settings(genre_name)
+
         text = self._provider.generate_scene(
             messages=messages,
-            temperature=self._temperature,
-            max_tokens=self._max_tokens,
-            top_p=self._top_p,
+            temperature=genre_settings.temperature,
+            max_tokens=genre_settings.max_tokens,
+            top_p=genre_settings.top_p,
         )
 
         # Пост‑модерация ответа ИИ
@@ -88,9 +91,9 @@ class AIService:
         )
         text = self._provider.update_canon(
             messages=messages,
-            temperature=self._temperature,
-            max_tokens=self._max_tokens,
-            top_p=self._top_p,
+            temperature=self._default_temperature,
+            max_tokens=self._default_max_tokens,
+            top_p=self._default_top_p,
         )
 
         post = self._filter.check_text(text)

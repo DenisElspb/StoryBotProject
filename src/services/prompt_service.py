@@ -17,6 +17,7 @@ from jinja2 import (  # type: ignore[import-not-found]
 )
 
 from .genre_service import GenreManager
+from .genre_prompts import GenrePromptsManager, GenrePromptSettings
 
 
 @dataclass(frozen=True)
@@ -42,8 +43,10 @@ class PromptBuilder:
         self,
         genre_manager: Optional[GenreManager] = None,
         templates_dir: Optional[str | Path] = None,
+        genre_prompts_manager: Optional[GenrePromptsManager] = None,
     ) -> None:
         self._genre_manager = genre_manager or GenreManager()
+        self._genre_prompts_manager = genre_prompts_manager or GenrePromptsManager()
         self._templates_dir = (
             Path(templates_dir)
             if templates_dir
@@ -81,6 +84,13 @@ class PromptBuilder:
 
         genre = self._genre_manager.get(genre_name)
         length = self._genre_manager.scene_length_word_range(genre.scene_length)
+
+        # Получаем жанровые промпты по русскому названию
+        genre_title_ru = genre.display_name_ru()
+        genre_settings = self._genre_prompts_manager.get_settings_or_default(
+            genre_title_ru
+        )
+
         template = self._env.get_template("scene.j2")
         return str(
             template.render(
@@ -90,6 +100,7 @@ class PromptBuilder:
                     "setting": genre.setting,
                     "goal": genre.goal,
                     "scene_length": genre.scene_length,
+                    "system_prompt": genre_settings.system_prompt,
                 },
                 length_range={"min": length["min"], "max": length["max"]},
                 idea=idea_text,
@@ -119,6 +130,19 @@ class PromptBuilder:
             {"role": "system", "content": system_text},
             {"role": "user", "content": user_text},
         ]
+
+    def get_genre_settings(self, genre_name: str) -> GenrePromptSettings:
+        """Получить настройки AI для жанра (temperature, top_p, max_tokens).
+
+        Args:
+            genre_name: Системное имя жанра.
+
+        Returns:
+            GenrePromptSettings с параметрами модели.
+        """
+        genre = self._genre_manager.get(genre_name)
+        genre_title_ru = genre.display_name_ru()
+        return self._genre_prompts_manager.get_settings_or_default(genre_title_ru)
 
     def render_canon_update_prompt(
         self,
