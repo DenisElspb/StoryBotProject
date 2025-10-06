@@ -1,0 +1,7 @@
+Жанр,Рекомендуемая модель
+Фэнтези,google/gemini-2.5-flash
+Научная фантастика,google/gemini-2.5-flash
+Романтика,google/gemini-2.5-flash
+Хоррор,google/gemini-2.5-flash
+Детектив,google/gemini-2.5-flash
+Детские рассказы,google/gemini-2.5-flash
