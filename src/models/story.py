@@ -35,6 +35,9 @@ class Story(TimestampMixin, Base):
     # Прогресс истории (количество завершённых раундов)
     rounds_completed: Mapped[int] = mapped_column(Integer, default=0)
 
+    # Жанр истории (системное имя, например: fantasy, horror, sci_fi)
+    genre: Mapped[str] = mapped_column(String(50), default="fantasy")
+
     group: Mapped[Optional["Group"]] = relationship(back_populates="stories")
     steps: Mapped[List["Step"]] = relationship(
         back_populates="story", cascade="all, delete-orphan"

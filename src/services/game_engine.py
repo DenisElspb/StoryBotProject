@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from src.config import Config
 from src.models.enums import StepType, StoryStatus
 from src.models.step import Step
+from src.services.ai.base import AIProviderError
 from src.services.ai.content_filter import ContentPolicyError
 from src.services.ai.service import AIService
 from src.services.queue_service import QueueService
@@ -155,6 +156,9 @@ class GameEngine:
                 canon_text=canon_text,
                 progress_stage=ctx.progress_stage,
             )
+            # Проверяем, что AI вернул непустой текст
+            if not public_scene or not public_scene.strip():
+                raise AIProviderError("AI returned empty scene text")
         except ContentPolicyError as exc:
             notify_user(ctx.current_user_id, f"Идея отклонена: {exc}")
             # Откатываем сохранённую идею, чтобы не хранить нарушающий контент
