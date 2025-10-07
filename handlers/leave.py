@@ -70,7 +70,9 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 # Уведомим нового текущего игрока в истории (если остались участники)
                 try:
                     pcs = PrivateChatService(
-                        session=session, bot=message.bot, config=config
+                        session=session,
+                        bot=message.bot,  # type: ignore[arg-type]
+                        config=config,
                     )
                     await pcs.notify_next_player(story_id=entry.story_id)
                 except Exception:

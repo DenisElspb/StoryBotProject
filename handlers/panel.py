@@ -41,8 +41,8 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
         # Разрешим команду всем, но «Новая история» показываем только админам чата
         is_admin = False
         try:
-            member = await message.bot.get_chat_member(  # type: ignore[arg-type]
-                message.chat.id, message.from_user.id
+            member = await message.bot.get_chat_member(  # type: ignore[arg-type,union-attr]
+                message.chat.id, message.from_user.id  # type: ignore[union-attr]
             )
             status = getattr(member, "status", None)
             is_admin = status in {

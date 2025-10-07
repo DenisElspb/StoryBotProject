@@ -77,8 +77,12 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 queue_service=queue,
             )
 
-            # Жанр: берём из конфигурации (DEFAULT_GENRE), валидируем по GenreManager
-            genre_name = config.default_genre
+            # Жанр: берём из истории, если не задан - используем дефолтный
+            genre_name = (
+                story.genre
+                if hasattr(story, "genre") and story.genre
+                else config.default_genre
+            )
             try:
                 gm = GenreManager()
                 if genre_name not in gm.list_names():
@@ -164,12 +168,29 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 return
 
             # Публикация в группу (после успешного коммита)
+            publication_failed = False
             if publish_args:
-                gs = GroupService(session=session, bot=message.bot, config=config)
+                gs = GroupService(
+                    session=session,
+                    bot=message.bot,  # type: ignore[arg-type]
+                    config=config,
+                )
                 for s_id, pub_text, author_id in publish_args:
-                    await gs.publish_public_scene(
-                        story_id=s_id, public_text=pub_text, author_user_id=author_id
-                    )
+                    try:
+                        await gs.publish_public_scene(
+                            story_id=s_id,
+                            public_text=pub_text,
+                            author_user_id=author_id,
+                        )
+                    except Exception as e:
+                        # Критическая ошибка публикации: логируем и уведомляем
+                        publication_failed = True
+                        import logging
+
+                        logging.getLogger(__name__).error(
+                            f"Failed to publish scene: story_id={s_id}, error={e}",
+                            exc_info=True,
+                        )
 
                 # Авто‑финализация, если достигнут лимит раундов
                 # Перечитываем историю, чтобы иметь актуальные rounds_completed
@@ -177,7 +198,14 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 if updated.rounds_completed >= config.max_rounds_per_story:
                     stories.complete_story(updated.id)
                     session.commit()  # Немедленно фиксируем завершение в БД
-                    await gs.publish_final_message(story_id=updated.id)
+                    try:
+                        await gs.publish_final_message(story_id=updated.id)
+                    except Exception as e:
+                        import logging
+
+                        logging.getLogger(__name__).error(
+                            f"Failed to publish final message: story_id={updated.id}, error={e}"
+                        )
                     # После финала — разрешить участникам писать в группу
                     # (снять read-only)
                     try:
@@ -198,7 +226,9 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                     head_after = queue.get_current_player(post_story.id)
                     if head_after is not None and head_after.user_id != user.id:
                         pcs = PrivateChatService(
-                            session=session, bot=message.bot, config=config
+                            session=session,
+                            bot=message.bot,  # type: ignore[arg-type]
+                            config=config,
                         )
                         await pcs.notify_next_player(story_id=post_story.id)
             except Exception:
@@ -209,7 +239,9 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             if rotated_flag:
                 try:
                     pcs = PrivateChatService(
-                        session=session, bot=message.bot, config=config
+                        session=session,
+                        bot=message.bot,  # type: ignore[arg-type]
+                        config=config,
                     )
                     await pcs.notify_next_player(story_id=story.id)
                 except Exception:
@@ -220,7 +252,13 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 for note in notifications:
                     await message.answer(note)
             else:
-                await message.answer(M.IDEA_ACCEPTED)
+                response = M.IDEA_ACCEPTED
+                if publication_failed:
+                    response += (
+                        "\n\n⚠️ Внимание: при публикации в группу возникла ошибка. "
+                        "Ваш ход зафиксирован, но текст может не появиться в группе."
+                    )
+                await message.answer(response)
         except Exception:
             session.rollback()
             raise

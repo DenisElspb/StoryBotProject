@@ -42,6 +42,14 @@ extend-exclude = '''(
 max-line-length = 88
 exclude = ["migrations", "venv", ".git", "__pycache__"]
 ignore = ["E203", "W503"]
+per-file-ignores = [
+    "handlers/callbacks.py:E501",
+    "handlers/message.py:E501",
+    "handlers/panel.py:E501",
+    "handlers/skip.py:E501",
+    "src/middlewares/rate_limit.py:E501",
+    "src/services/ai/openai.py:E501",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any, Awaitable, Callable, Dict, Iterable, Set
 
 from aiogram.enums import ChatType
-from aiogram.types import Message
+from aiogram.types import Message, TelegramObject  # noqa: F401
 from aiogram.dispatcher.middlewares.base import BaseMiddleware
 
 
@@ -25,15 +25,15 @@ class ChatTypeMiddleware(BaseMiddleware):
 
     async def __call__(
         self,
-        handler: Callable[[Message, Dict[str, Any]], Awaitable[Any]],
-        event: Message,
+        handler: Callable[[TelegramObject, Dict[str, Any]], Awaitable[Any]],
+        event: TelegramObject,
         data: Dict[str, Any],
     ) -> Any:
         chat = getattr(event, "chat", None)
         chat_type = getattr(chat, "type", None)
         if chat_type not in self.allowed_chat_types:
             try:
-                await event.answer(self.fail_text)
+                await event.answer(self.fail_text)  # type: ignore[attr-defined]
             except Exception:
                 # Игнорируем ошибки отправки ответа
                 pass

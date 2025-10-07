@@ -53,6 +53,11 @@ class OpenAIProvider(AIProvider):
                 api_key=sanitized_key, timeout=timeout_seconds, max_retries=max_retries
             )
 
+    # ------------------------- Управление моделью -------------------------
+    def set_model(self, model: str) -> None:
+        """Задать модель на лету (например, при смене жанра)."""
+        self._model = (model or "").strip()
+
     # ------------------------- Публичные методы -------------------------
     def generate_scene(
         self,
@@ -96,23 +101,63 @@ class OpenAIProvider(AIProvider):
         try:
             if self._logger.isEnabledFor(logging.INFO):
                 self._logger.info(
-                    "OpenAI request | model=%s | messages=%s", self._model, messages
+                    "OpenAI API request | model=%s | temp=%s | "
+                    "max_tokens=%s | top_p=%s",
+                    self._model,
+                    temperature,
+                    max_tokens,
+                    top_p,
                 )
 
             resp = self._client.chat.completions.create(
                 model=self._model,
-                messages=messages,
+                messages=messages,  # type: ignore[arg-type]
                 temperature=temperature,
                 max_tokens=max_tokens,
                 top_p=top_p,
                 stream=self._stream,
             )
 
+            # Детальное логирование ответа для диагностики
+            if self._logger.isEnabledFor(logging.DEBUG):
+                self._logger.debug("Full API response: %s", resp)
+                self._logger.debug("Choices: %s", resp.choices)  # type: ignore[union-attr]
+                if resp.choices:  # type: ignore[union-attr]
+                    self._logger.debug("First choice: %s", resp.choices[0])  # type: ignore[union-attr]
+                    self._logger.debug("Message: %s", resp.choices[0].message)  # type: ignore[union-attr]
+                    self._logger.debug("Content: %s", resp.choices[0].message.content)  # type: ignore[union-attr]
+
             # Стриминг выключен — возвращаем первый choice
-            content: str = resp.choices[0].message.content or ""
+            message = resp.choices[0].message  # type: ignore[union-attr]
+            content: str = message.content or ""
 
             if self._logger.isEnabledFor(logging.INFO):
-                self._logger.info("OpenAI response | len=%s", len(content))
+                preview = content[:100] if content else "EMPTY"
+                self._logger.info(
+                    "OpenAI response | len=%s | content_preview=%s",
+                    len(content),
+                    preview,
+                )
+
+            # Проверяем на пустой ответ и делаем повторный запрос
+            if not content.strip():
+                self._logger.warning(
+                    "Empty response received, retrying with different parameters"
+                )
+                # Повторный запрос с другими параметрами
+                resp = self._client.chat.completions.create(
+                    model=self._model,
+                    messages=messages,  # type: ignore[arg-type]
+                    temperature=0.8,  # Более высокая температура
+                    max_tokens=max_tokens or 1000,
+                    top_p=0.95,
+                    stream=self._stream,
+                )
+                retry_message = resp.choices[0].message  # type: ignore[union-attr]
+                content = retry_message.content or ""
+
+                if self._logger.isEnabledFor(logging.INFO):
+                    self._logger.info("OpenAI retry response | len=%s", len(content))
 
             return content
         except Exception as exc:  # узконаправленные исключения могут меняться в SDK

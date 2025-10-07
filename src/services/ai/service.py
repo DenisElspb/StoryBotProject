@@ -11,6 +11,7 @@ from src.config import Config
 from src.services.prompt_service import PromptBuilder, ProgressState
 
 from .base import AIProvider
+from .model_router import ModelRouter
 from .content_filter import ContentFilter, ContentPolicyError
 
 
@@ -35,6 +36,10 @@ class AIService:
         self._default_temperature: float = 0.7
         self._default_max_tokens: int = 1000
         self._default_top_p: float = 1.0
+
+        # Маршрутизатор моделей по жанрам
+        # (CSV prompts/updated_story_parameters_table.csv)
+        self._model_router = ModelRouter()
 
     # ------------------------- Публичные методы -------------------------
     def generate_scene_text(
@@ -61,6 +66,39 @@ class AIService:
 
         # Получаем жанровые параметры AI
         genre_settings = self._prompt_builder.get_genre_settings(genre_name)
+
+        # Polza/совместимые шлюзы: динамически подставляем модель по жанру
+        try:
+            # Перечитываем таблицу на каждом запросе,
+            # чтобы подхватывать обновления без рестарта
+            self._model_router.reload()
+            genre_obj = self._prompt_builder._genre_manager.get(genre_name)
+            genre_ru = genre_obj.display_name_ru()
+            model_info = self._model_router.get_model_for_genre(genre_ru)
+
+            if model_info and hasattr(self._provider, "set_model"):
+                # Формируем полное имя модели: provider/model
+                full_model = f"{model_info.provider}/{model_info.model}"
+                self._provider.set_model(full_model)  # type: ignore[attr-defined]
+
+                if self._logger.isEnabledFor(logging.INFO):
+                    self._logger.info(
+                        "AI model selected for genre '%s' (%s): %s",
+                        genre_name,
+                        genre_ru,
+                        full_model,
+                    )
+            else:
+                if self._logger.isEnabledFor(logging.WARNING):
+                    self._logger.warning(
+                        "Model not found for genre '%s' (%s), using default",
+                        genre_name,
+                        genre_ru,
+                    )
+        except Exception as e:
+            # Не падаем, если таблица отсутствует или иное
+            if self._logger.isEnabledFor(logging.WARNING):
+                self._logger.warning("Failed to load model from CSV: %s", e)
 
         text = self._provider.generate_scene(
             messages=messages,

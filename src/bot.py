@@ -130,7 +130,8 @@ class StoryBot:
             ]
             await self.bot.set_my_commands(private_cmds, scope=BotCommandScopeDefault())
             self.logger.info(
-                f"Зарегистрированы команды для приватных чатов: {len(private_cmds)} команд"
+                f"Зарегистрированы команды для приватных чатов: "
+                f"{len(private_cmds)} команд"
             )
 
             # Команды для групповых чатов

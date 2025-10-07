@@ -53,7 +53,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
     @router.callback_query(F.data.startswith("join:"))
     async def cb_join(call: CallbackQuery) -> None:
-        if not call.data:
+        if not call.data or not call.message:
             return
         _, sid = call.data.split(":", 1)
         story_id = _parse_int(sid)
@@ -112,7 +112,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
             # Личное уведомление о вступлении и чей сейчас ход (если уже его)
             try:
-                pcs = PrivateChatService(session=session, bot=call.bot, config=config)
+                pcs = PrivateChatService(session=session, bot=call.bot, config=config)  # type: ignore[arg-type]
                 delivered = await pcs.notify_joined(user_id=user.id, story_id=story_id)
                 # Если личка закрыта — мягкий фоллбэк в текущем чате
                 if not delivered:
@@ -135,7 +135,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
     @router.callback_query(F.data.startswith("newstory:"))
     async def cb_newstory(call: CallbackQuery) -> None:
-        if not call.data:
+        if not call.data or not call.message:
             return
         _, gid = call.data.split(":", 1)
         group_id = _parse_int(gid)
@@ -145,7 +145,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
         # Проверка прав: только админ чата может создавать новую историю
         try:
-            member = await call.message.bot.get_chat_member(
+            member = await call.message.bot.get_chat_member(  # type: ignore[union-attr]
                 call.message.chat.id, call.from_user.id  # type: ignore[arg-type]
             )
             status = getattr(member, "status", None)
@@ -175,7 +175,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
             # Пытаемся отредактировать исходное сообщение панели
             try:
-                await call.message.edit_text(
+                await call.message.edit_text(  # type: ignore[union-attr]
                     "Выберите жанр новой истории:",
                     reply_markup=kb_group_genres(group_id=tg_group_id, genres=genres),
                 )
@@ -194,7 +194,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
     @router.callback_query(F.data.startswith("skip:"))
     async def cb_skip(call: CallbackQuery) -> None:
-        if not call.data:
+        if not call.data or not call.message:
             return
         _, sid = call.data.split(":", 1)
         story_id = _parse_int(sid)
@@ -203,7 +203,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             return
         # Проверка прав: только админ
         try:
-            member = await call.message.bot.get_chat_member(
+            member = await call.message.bot.get_chat_member(  # type: ignore[union-attr]
                 call.message.chat.id, call.from_user.id  # type: ignore[arg-type]
             )
             status = getattr(member, "status", None)
@@ -244,7 +244,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
             # Личные уведомления: пропущенному и новому текущему
             try:
-                pcs = PrivateChatService(session=session, bot=call.bot, config=config)
+                pcs = PrivateChatService(session=session, bot=call.bot, config=config)  # type: ignore[arg-type]
                 delivered = await pcs.notify_skipped(
                     user_id=head.user_id, story_id=story.id
                 )
@@ -269,7 +269,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
         Формат данных: genre:<group_id>:<genre_name>
         """
-        if not call.data:
+        if not call.data or not call.message:
             return
         parts = call.data.split(":", 2)
         if len(parts) != 3:
@@ -294,7 +294,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             if group is None:
                 # Получаем информацию о группе из чата
                 try:
-                    chat_info = await call.bot.get_chat(group_id)
+                    chat_info = await call.bot.get_chat(group_id)  # type: ignore[union-attr]
                     group_title = chat_info.title or "Группа"
                 except Exception:
                     group_title = "Группа"
@@ -329,7 +329,10 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
             s = StoryService(session)
             story = s.create_story(
-                title=default_title, description=None, group_id=group.id
+                title=default_title,
+                description=None,
+                group_id=group.id,
+                genre=genre_name,
             )
 
             # Автодобавление инициатора в очередь (если есть человек)
@@ -345,7 +348,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             session.commit()
             # DM инициатору о вступлении и, если он первый — о ходе
             try:
-                pcs = PrivateChatService(session=session, bot=call.bot, config=config)
+                pcs = PrivateChatService(session=session, bot=call.bot, config=config)  # type: ignore[arg-type]
                 if tg is not None:
                     await pcs.notify_joined(user_id=user.id, story_id=story.id)
                 await pcs.notify_next_player(story_id=story.id)
@@ -354,7 +357,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
             # Перевести группу в read-only для участников (MVP п.6.1)
             try:
-                gs = GroupService(session=session, bot=call.bot, config=config)
+                gs = GroupService(session=session, bot=call.bot, config=config)  # type: ignore[arg-type]
                 await gs.ensure_read_only_group(chat_id=group_id)
             except Exception:
                 # Тихий фоллбэк: отсутствие прав бота не должно ломать UX
@@ -387,11 +390,11 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
             # Скрыть Reply‑клавиатуру на исходном сообщении и показать системную панель
             try:
-                await call.message.edit_reply_markup(reply_markup=None)
+                await call.message.edit_reply_markup(reply_markup=None)  # type: ignore[union-attr]
             except Exception:
                 pass
 
-            await call.message.edit_text(
+            await call.message.edit_text(  # type: ignore[union-attr]
                 text,
                 reply_markup=kb_group_system(
                     group_id=group_id,
@@ -410,6 +413,8 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
     # Главное меню (личка)
     @router.callback_query(F.data == "menu:idea")
     async def menu_idea(call: CallbackQuery) -> None:
+        if not call.message:
+            return
         session = session_factory()
         try:
             tg = call.from_user
@@ -442,6 +447,8 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
     @router.callback_query(F.data == "menu:queue")
     async def menu_queue(call: CallbackQuery) -> None:
+        if not call.message:
+            return
         session = session_factory()
         try:
             tg = call.from_user
@@ -474,6 +481,8 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
     @router.callback_query(F.data == "menu:progress")
     async def menu_progress(call: CallbackQuery) -> None:
+        if not call.message:
+            return
         session = session_factory()
         try:
             tg = call.from_user
@@ -508,6 +517,8 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
     @router.callback_query(F.data == "menu:canon")
     async def menu_canon(call: CallbackQuery) -> None:
+        if not call.message:
+            return
         session = session_factory()
         try:
             tg = call.from_user
@@ -541,6 +552,8 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
     @router.callback_query(F.data == "menu:mygames")
     async def menu_mygames(call: CallbackQuery) -> None:
+        if not call.message:
+            return
         session = session_factory()
         try:
             tg = call.from_user
@@ -577,6 +590,8 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
     @router.callback_query(F.data == "menu:leave")
     async def menu_leave(call: CallbackQuery) -> None:
+        if not call.message:
+            return
         session = session_factory()
         try:
             tg = call.from_user
@@ -619,6 +634,8 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
     @router.callback_query(F.data == "menu:story")
     async def menu_story(call: CallbackQuery) -> None:
+        if not call.message:
+            return
         session = session_factory()
         try:
             tg = call.from_user

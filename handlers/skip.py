@@ -94,7 +94,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
                 #    (если left/kicked) — уберём его из очереди и при пустой
                 #    очереди удалим историю
                 try:
-                    member = await message.bot.get_chat_member(
+                    member = await message.bot.get_chat_member(  # type: ignore[union-attr]
                         message.chat.id,
                         lone_user.telegram_id if lone_user else 0,
                     )
@@ -134,7 +134,9 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
             # Личные уведомления: только пропущенному и новому текущему
             try:
                 pcs = PrivateChatService(
-                    session=session, bot=message.bot, config=config
+                    session=session,
+                    bot=message.bot,  # type: ignore[arg-type]
+                    config=config,
                 )
                 await pcs.notify_skipped(user_id=head.user_id, story_id=story.id)
                 await pcs.notify_next_player(story_id=story.id)

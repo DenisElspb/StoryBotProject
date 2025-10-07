@@ -9,7 +9,7 @@ import time
 from typing import Any, Awaitable, Callable, Dict, Optional
 
 from aiogram.dispatcher.middlewares.base import BaseMiddleware
-from aiogram.types import Message, CallbackQuery
+from aiogram.types import Message, CallbackQuery, TelegramObject
 
 
 class RateLimitMiddleware(BaseMiddleware):
@@ -48,8 +48,8 @@ class RateLimitMiddleware(BaseMiddleware):
 
     async def __call__(
         self,
-        handler: Callable[[Message, Dict[str, Any]], Awaitable[Any]],
-        event: Message | CallbackQuery,
+        handler: Callable[[TelegramObject, Dict[str, Any]], Awaitable[Any]],
+        event: TelegramObject,
         data: Dict[str, Any],
     ) -> Any:
         # Унифицированно поддерживаем Message и CallbackQuery
@@ -78,7 +78,7 @@ class RateLimitMiddleware(BaseMiddleware):
             if self.too_many_message_factory is not None:
                 remaining = max(0.0, required_interval - delta)
                 try:
-                    await event.answer(self.too_many_message_factory(remaining))
+                    await event.answer(self.too_many_message_factory(remaining))  # type: ignore[attr-defined]
                 except Exception:
                     pass
             return

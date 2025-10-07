@@ -49,7 +49,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
         # На всякий случай скрываем Reply‑клавиатуру
         try:
-            await event.bot.send_message(
+            await event.bot.send_message(  # type: ignore[union-attr]
                 chat_id, " ", reply_markup=ReplyKeyboardRemove()
             )
         except Exception:
@@ -57,7 +57,7 @@ def get_router(session_factory: sessionmaker[Session], config: Config) -> Router
 
         # Рисуем панель. is_admin=True — показываем «Новая история» всем,
         # доступ всё равно проверяется в callback по правам отправителя.
-        await event.bot.send_message(
+        await event.bot.send_message(  # type: ignore[union-attr]
             chat_id,
             "Панель управления историей:",
             reply_markup=kb_group_system(

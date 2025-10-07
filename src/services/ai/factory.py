@@ -39,4 +39,5 @@ def build_ai_service(config: Config) -> AIService:
         logger = logging.getLogger("ai.mock")
         provider = MockProvider()
         return AIService(config=config, provider=provider, logger=logger)
+    # По умолчанию OpenAI; ModelRouter будет подключен в AIService
     return build_openai_service(config)

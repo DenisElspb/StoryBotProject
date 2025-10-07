@@ -17,7 +17,7 @@ class IsChatAdmin(BaseFilter):
         if message.chat is None or message.from_user is None:
             return False
         try:
-            member = await message.bot.get_chat_member(
+            member = await message.bot.get_chat_member(  # type: ignore[union-attr]
                 message.chat.id, message.from_user.id
             )
             status = getattr(member, "status", None)

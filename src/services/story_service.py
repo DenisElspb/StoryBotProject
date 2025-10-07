@@ -62,10 +62,17 @@ class StoryService:
         title: str,
         description: Optional[str],
         group_id: Optional[int],
+        genre: str = "fantasy",
     ) -> Story:
         """Создать черновик истории, сразу активируем в MVP.
 
         Причина: в MVP история начинается сразу после команды `/newstory`.
+
+        Args:
+            title: Название истории
+            description: Описание истории (опционально)
+            group_id: ID группы, где публикуется история
+            genre: Системное имя жанра (fantasy, horror, sci_fi и т.д.)
         """
 
         story = Story(
@@ -75,6 +82,7 @@ class StoryService:
             status=StoryStatus.ACTIVE,
             canon_summary=None,
             rounds_completed=0,
+            genre=genre,
         )
         self._session.add(story)
         # flush чтобы получить id и использовать сразу же при необходимости
